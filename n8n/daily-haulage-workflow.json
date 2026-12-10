@@ -1,0 +1,117 @@
+{
+  "name": "Daily Haulage - AI Customer Lead & Management Alert Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "daily-haulage-enquiry",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Chatbot Enquiry Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.action }}",
+              "operation": "equals",
+              "value2": "customer_lead"
+            }
+          ]
+        }
+      },
+      "id": "route-action",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_TEST_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Customer Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "append-customer-lead",
+      "name": "Google Sheets - Append Customer Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "fromEmail": "daily-haulage-test@example.com",
+        "toEmail": "management-test@example.com",
+        "subject": "=New Lead Received: {{ $json.payload['Lead ID'] }}",
+        "text": "=Customer: {{ $json.payload['Customer Name'] }}\nRoute: {{ $json.payload['Pickup Location'] }} -> {{ $json.payload['Delivery Location'] }}\nGoods: {{ $json.payload['Goods Type'] }}"
+      },
+      "id": "notify-management",
+      "name": "Notify Management (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [920, 200]
+    }
+  ],
+  "connections": {
+    "Chatbot Enquiry Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Action": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Append Customer Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Google Sheets - Append Customer Lead": {
+      "main": [
+        [
+          {
+            "node": "Notify Management (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "notes": "Import into n8n after management approves test Google account and spreadsheet ID."
+  }
+}

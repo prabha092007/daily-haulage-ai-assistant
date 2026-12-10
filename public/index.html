@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Haulage AI Customer Assistant</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">DH</div>
+      <div>
+        <h1>Daily Haulage AI Assistant</h1>
+        <p class="tagline">Moving Possibilities Connecting Destination. &middot; Prototype (Test Data Only)</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <span id="syncBadge" class="badge badge-local">Local Test DB Mode</span>
+      <button id="resetChatBtn" class="btn btn-outline" type="button">New Conversation</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Panel: AI Customer Chatbot -->
+    <section class="chat-panel" aria-label="AI Chatbot">
+      <div class="panel-header">
+        <div>
+          <h2>Customer &amp; Fleet Chat</h2>
+          <p class="subtext" id="chatFlowStatus">Ready &middot; Approved company info &amp; step-by-step lead capture</p>
+        </div>
+        <div class="progress-pill" id="stepProgress" hidden></div>
+      </div>
+
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+
+      <div id="quickReplies" class="quick-replies"></div>
+
+      <form id="chatForm" class="chat-input-bar">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="Ask about services, start a transport enquiry, or test guardrails..."
+          autocomplete="off"
+          required
+        />
+        <button class="btn btn-primary" type="submit">Send</button>
+      </form>
+
+      <div class="guardrail-banner">
+        <strong>Guardrail Active:</strong> Never invents prices, vehicle availability, or delivery timelines. Escalates quotes &amp; complaints to management.
+      </div>
+    </section>
+
+    <!-- Right Panel: Live Test Lead Database & Management Console -->
+    <section class="dashboard-panel" aria-label="Lead Database and Management Console">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="leads" type="button">
+          Customer Leads <span class="count-pill" id="leadsCount">0</span>
+        </button>
+        <button class="tab" data-tab="partners" type="button">
+          Fleet Partners <span class="count-pill" id="partnersCount">0</span>
+        </button>
+        <button class="tab" data-tab="alerts" type="button">
+          Management Alerts <span class="count-pill alert-pill" id="alertsCount">0</span>
+        </button>
+        <button class="tab" data-tab="setup" type="button">
+          Sheets &amp; Approvals
+        </button>
+      </nav>
+
+      <!-- Tab 1: Customer Leads (Sheet 1) -->
+      <div class="tab-content active" id="tab-leads">
+        <div class="sheet-toolbar">
+          <div>
+            <h3>Sheet 1 – Customer Leads</h3>
+            <p class="subtext">Google Sheet: <em>Daily Haulage – Test Customer Lead Database</em> (dummy/sample data only)</p>
+          </div>
+          <a class="btn btn-outline" href="/api/export/customer_leads">Export CSV</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Lead ID</th>
+                <th>Enquiry Date</th>
+                <th>Customer Name</th>
+                <th>Mobile Number</th>
+                <th>Company Name</th>
+                <th>Pickup Location</th>
+                <th>Delivery Location</th>
+                <th>Goods Type</th>
+                <th>Approximate Weight</th>
+                <th>Vehicle Requirement</th>
+                <th>Required Date</th>
+                <th>Remarks</th>
+                <th>Lead Source</th>
+                <th>Lead Status</th>
+                <th>Assigned Staff</th>
+                <th>Follow-up Date</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: Fleet Partner Enquiries (Sheet 2) -->
+      <div class="tab-content" id="tab-partners">
+        <div class="sheet-toolbar">
+          <div>
+            <h3>Sheet 2 – Fleet Partner Enquiries</h3>
+            <p class="subtext">Verified &amp; pending test fleet partner registrations</p>
+          </div>
+          <a class="btn btn-outline" href="/api/export/fleet_partner">Export CSV</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Partner Name</th>
+                <th>Mobile Number</th>
+                <th>City</th>
+                <th>Vehicle Type</th>
+                <th>Number of Vehicles</th>
+                <th>Vehicle Capacity</th>
+                <th>Preferred Routes</th>
+                <th>Availability</th>
+                <th>Verification Status</th>
+              </tr>
+            </thead>
+            <tbody id="partnersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Management Alerts -->
+      <div class="tab-content" id="tab-alerts">
+        <div class="sheet-toolbar">
+          <div>
+            <h3>Management Notifications &amp; Escalations</h3>
+            <p class="subtext">Triggered on new leads, pricing/availability/ETA queries, complaints, and out-of-scope questions</p>
+          </div>
+          <button id="refreshDataBtn" class="btn btn-outline" type="button">Refresh</button>
+        </div>
+        <div id="alertsList" class="alerts-list"></div>
+      </div>
+
+      <!-- Tab 4: Google Sheets Setup & Approvals -->
+      <div class="tab-content" id="tab-setup">
+        <div class="setup-grid">
+          <div class="card">
+            <h3>Connect Google Apps Script (Test Account Only)</h3>
+            <p class="subtext">
+              Deploy <code>google-apps-script/Code.gs</code> inside your approved <strong>Daily Haulage Test</strong> Google Sheet, then paste the Web App URL below.
+            </p>
+            <form id="integrationForm" class="stack-form">
+              <label>
+                Google Apps Script Web App URL
+                <input id="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </label>
+              <label>
+                Shared Secret (optional)
+                <input id="appsScriptSecret" type="password" placeholder="Matches SHARED_SECRET in Apps Script" />
+              </label>
+              <label>
+                Management Webhook URL (optional Slack / n8n)
+                <input id="managementWebhookUrl" type="url" placeholder="https://..." />
+              </label>
+              <button class="btn btn-primary" type="submit">Save Integration Settings</button>
+            </form>
+            <p id="integrationFeedback" class="feedback-msg"></p>
+          </div>
+
+          <div class="card">
+            <h3>Project Rules &amp; Management Approvals</h3>
+            <ul class="checklist">
+              <li>Use only dummy/sample data during prototype testing.</li>
+              <li>Do not connect live company accounts or personal Google accounts without written approval.</li>
+              <li>Do not activate paid APIs or subscriptions without management sign-off.</li>
+              <li>Text chatbot first; Voice Agent is planned for the next phase after Day 5 review.</li>
+              <li>Try Demo Scenarios in Chat:
+                <ul>
+                  <li>Complete a full transport enquiry &rarr; see new <code>DH-...</code> Lead ID appear in Sheet 1.</li>
+                  <li>Ask <em>"What is the price from Pune to Delhi?"</em> &rarr; verify guardrail + alert.</li>
+                  <li>Start an enquiry and type <em>"cancel"</em> mid-way &rarr; verify incomplete handling.</li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

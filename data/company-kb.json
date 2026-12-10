@@ -1,0 +1,86 @@
+{
+  "companyName": "Daily Haulage Transport & Logistics",
+  "tagline": "Moving Possibilities Connecting Destination.",
+  "secondaryTagline": "Connecting Businesses. Moving Possibilities.",
+  "assistantName": "Daily Haulage AI Assistant",
+  "mode": "Prototype (Test / Sample Data Only)",
+  "approvedServices": [
+    {
+      "id": "ftl",
+      "name": "Full Truck Load (FTL)",
+      "summary": "Dedicated vehicle transport for bulk commercial shipments directly from your pickup point to destination.",
+      "typicalUse": "Bulk factory goods, palletized cargo, wholesale stock, industrial equipment."
+    },
+    {
+      "id": "ptl",
+      "name": "Part Truck Load (PTL) / Consolidated Freight",
+      "summary": "Shared cargo space for smaller commercial loads that do not require an entire truck.",
+      "typicalUse": "Medium consignments, boxed goods, multi-city B2B dispatches."
+    },
+    {
+      "id": "fleet-solutions",
+      "name": "B2B & Dedicated Fleet Solutions",
+      "summary": "Scheduled and contract-based transport support for businesses with recurring logistics needs.",
+      "typicalUse": "Manufacturers, distributors, warehouses, and retail supply chains."
+    },
+    {
+      "id": "intercity-express",
+      "name": "Intercity Commercial Haulage",
+      "summary": "Reliable point-to-point road transport connecting major commercial and industrial hubs.",
+      "typicalUse": "Interstate and regional B2B freight movement."
+    },
+    {
+      "id": "fleet-partner",
+      "name": "Fleet Partner Onboarding",
+      "summary": "Vehicle owners and transport partners can register their trucks/fleet with Daily Haulage for load opportunities.",
+      "typicalUse": "Commercial truck owners, fleet operators, and verified logistics partners."
+    }
+  ],
+  "supportedVehicleCategories": [
+    "Mini Truck / LCV (e.g., Tata Ace / Pickup)",
+    "14ft / 17ft / 19ft Open or Closed Container",
+    "20ft / 22ft / 24ft / 32ft Container Truck (Single / Multi Axle)",
+    "Open Body / Flatbed / Trailer (for heavy or oversized cargo)",
+    "Refrigerated / Reefer Vehicle (subject to route & management confirmation)"
+  ],
+  "faq": [
+    {
+      "id": "about",
+      "keywords": ["who are you", "about daily haulage", "what is daily haulage", "company", "services", "what do you do", "help"],
+      "answer": "Daily Haulage Transport & Logistics provides B2B road transport and logistics solutions, including Full Truck Load (FTL), Part Truck Load (PTL), intercity commercial haulage, and fleet partner coordination. As the Daily Haulage AI Assistant, I can explain our services, collect your transport enquiry details, or register a fleet partner enquiry for our operations team."
+    },
+    {
+      "id": "vehicles",
+      "keywords": ["vehicle", "truck", "lorry", "container", "trailer", "tempo", "fleet types", "what vehicles"],
+      "answer": "We support a range of commercial vehicle requirements such as Mini Trucks / LCVs, 14ft–19ft open or closed body trucks, 20ft–32ft containers, open/flatbed trailers, and specialized vehicles based on cargo needs. Exact vehicle availability for your route and date is confirmed by our management and operations team after reviewing your enquiry."
+    },
+    {
+      "id": "process",
+      "keywords": ["how it works", "booking process", "how to book", "enquiry process", "steps"],
+      "answer": "Our booking enquiry process is simple: I will collect your transport details one question at a time (name, contact number, pickup & delivery locations, goods type, approximate weight, vehicle requirement, and required date), confirm everything with you, and save your enquiry so our management team can follow up with an official quote and confirmation."
+    },
+    {
+      "id": "hours",
+      "keywords": ["working hours", "timing", "office hours", "support hours", "when are you open"],
+      "answer": "Our team reviews enquiries during business hours (Monday to Friday, 9:30 AM – 5:15 PM), and you can submit transport enquiries here anytime so our assigned staff can follow up promptly."
+    }
+  ],
+  "restrictedTopics": {
+    "pricing": {
+      "keywords": ["price", "cost", "rate", "rates", "quote", "quotation", "charges", "fee", "fees", "how much", "estimate", "budget", "rupees", "inr", "rs", "₹", "per km", "fare"],
+      "response": "I cannot provide or estimate transport prices or freight rates, as quotes depend on route, cargo, and current operational factors. I can forward your enquiry directly to our management team for an official quotation—would you like to share your transport details so they can prepare a quote for you?"
+    },
+    "availability": {
+      "keywords": ["available now", "truck available", "vehicle available", "availability", "in stock", "free truck", "ready truck", "can you confirm truck"],
+      "response": "I cannot confirm live vehicle availability directly. Once I collect your pickup location, delivery location, vehicle requirement, and required date, our management and dispatch team will verify availability and contact you."
+    },
+    "timeline": {
+      "keywords": ["delivery time", "how long", "transit time", "when will it reach", "eta", "guaranteed delivery", "days to deliver", "hours to reach", "timeline", "how fast"],
+      "response": "I cannot commit to or estimate exact delivery timelines or transit durations. Our operations and management team will confirm realistic transit schedules once they review your route and load requirements."
+    },
+    "complaint": {
+      "keywords": ["complaint", "complain", "damaged", "damage", "late", "delay", "delayed", "lost", "missing", "rude", "issue with driver", "refund", "claim", "escalate", "manager", "human", "speak to someone", "talk to agent"],
+      "response": "I understand this needs direct human attention. I am flagging this immediately for the Daily Haulage management team so a representative can review and assist you personally. Could you please share your name, mobile number, and brief details if you haven't already?"
+    }
+  }
+}

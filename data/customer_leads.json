@@ -1,0 +1,38 @@
+[
+  {
+    "Lead ID": "DH-20261207-001",
+    "Enquiry Date": "2026-12-07",
+    "Customer Name": "Rajesh Sharma",
+    "Mobile Number": "+91 98765 01011",
+    "Company Name": "Apex Packaging Pvt Ltd (Sample)",
+    "Pickup Location": "Bhiwandi, Maharashtra",
+    "Delivery Location": "Bengaluru, Karnataka",
+    "Goods Type": "Corrugated Boxes (Palletized)",
+    "Approximate Weight": "8.5 Tons",
+    "Vehicle Requirement": "20ft Closed Container",
+    "Required Date": "2026-12-12",
+    "Remarks": "Sample test record - loading dock available",
+    "Lead Source": "AI Web Chatbot (Test)",
+    "Lead Status": "New",
+    "Assigned Staff": "Unassigned",
+    "Follow-up Date": "2026-12-10"
+  },
+  {
+    "Lead ID": "DH-20261208-002",
+    "Enquiry Date": "2026-12-08",
+    "Customer Name": "Meera Nair",
+    "Mobile Number": "+91 98765 02022",
+    "Company Name": "Deccan Agro Mills (Sample)",
+    "Pickup Location": "Hyderabad, Telangana",
+    "Delivery Location": "Chennai, Tamil Nadu",
+    "Goods Type": "Packaged Grain Bags",
+    "Approximate Weight": "14 Tons",
+    "Vehicle Requirement": "24ft Open Body Truck",
+    "Required Date": "2026-12-15",
+    "Remarks": "Sample test record - tarpaulin cover needed",
+    "Lead Source": "AI Web Chatbot (Test)",
+    "Lead Status": "Management Review",
+    "Assigned Staff": "Operations Desk",
+    "Follow-up Date": "2026-12-11"
+  }
+]

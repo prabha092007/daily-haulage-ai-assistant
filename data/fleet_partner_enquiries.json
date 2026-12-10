@@ -1,0 +1,24 @@
+[
+  {
+    "Partner Name": "Vikram Transport Services (Sample)",
+    "Mobile Number": "+91 98765 03033",
+    "City": "Pune, Maharashtra",
+    "Vehicle Type": "19ft Closed Container",
+    "Number of Vehicles": "3",
+    "Vehicle Capacity": "7 Tons",
+    "Preferred Routes": "Pune - Mumbai - Bengaluru",
+    "Availability": "Weekdays & Weekends",
+    "Verification Status": "Pending Verification (Sample)"
+  },
+  {
+    "Partner Name": "Sri Balaji Fleet Movers (Sample)",
+    "Mobile Number": "+91 98765 04044",
+    "City": "Chennai, Tamil Nadu",
+    "Vehicle Type": "32ft Multi-Axle Container",
+    "Number of Vehicles": "2",
+    "Vehicle Capacity": "15 Tons",
+    "Preferred Routes": "Chennai - Hyderabad - Delhi NCR",
+    "Availability": "Available from Dec 14",
+    "Verification Status": "Sample Verified"
+  }
+]

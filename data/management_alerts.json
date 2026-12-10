@@ -1,0 +1,11 @@
+[
+  {
+    "id": "ALT-20261209-001",
+    "timestamp": "2026-12-09T10:15:00.000Z",
+    "type": "Pricing / Quote Request",
+    "severity": "normal",
+    "summary": "Sample alert: Customer requested official freight quote for Bhiwandi -> Bengaluru (DH-20261207-001).",
+    "leadId": "DH-20261207-001",
+    "status": "Open (Sample)"
+  }
+]
