@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Daily Haulage AI Customer Assistant (Prototype)
 
 Working full-stack prototype of the **Daily Haulage AI Customer Assistant** built according to the 5-Day Project Work Plan.
@@ -33,3 +34,7 @@ npm test
 - `Workflow Diagrams/` — System architecture & conversation flow Mermaid diagrams
 - `Test Reports/` — Automated test report
 - `tests/chatbot.test.js` — End-to-end automated test suite
+=======
+# daily-haulage-ai-assistant
+Daily Haulage AI Assistant - Bilingual Logistics Chatbot
+>>>>>>> 6c770a7ca1efbc8f6a659c6dfc8bc270974f510e
