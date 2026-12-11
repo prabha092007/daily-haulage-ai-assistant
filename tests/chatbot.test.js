@@ -236,6 +236,24 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
     const csvRes = await invoke('GET', '/api/export/customer_leads');
     assert.equal(csvRes.statusCode, 200);
     assert.match(csvRes.body, /Lead ID,Enquiry Date,Customer Name/);
+
+    // Phase 2: Official Daily Haulage logo & UI assets
+    const logoRes = await invoke('GET', '/images/daily-haulage-logo.png');
+    assert.equal(logoRes.statusCode, 200);
+    assert.equal(logoRes.headers['Content-Type'], 'image/png');
+
+    const logoMatches = htmlRes.body.match(/\/images\/daily-haulage-logo\.png/g) || [];
+    assert.ok(logoMatches.length >= 5, 'Expected official logo in loading, header, welcome, sidebar, and login');
+    assert.match(htmlRes.body, /id="loadingScreen"/);
+    assert.match(htmlRes.body, /id="loginModal"/);
+    assert.match(htmlRes.body, /class="admin-sidebar"/);
+
+    const cssRes = await invoke('GET', '/styles.css');
+    assert.equal(cssRes.statusCode, 200);
+    assert.match(cssRes.body, /#082B4C/i);
+    assert.match(cssRes.body, /#061D38/i);
+    assert.match(cssRes.body, /#F5A000/i);
+    assert.match(cssRes.body, /prefers-reduced-motion:\s*reduce/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

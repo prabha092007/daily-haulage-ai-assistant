@@ -1,28 +1,54 @@
 const state = {
-  sessionId: null
+  sessionId: null,
+  sending: false
 };
 
 const els = {
+  loadingScreen: document.getElementById('loadingScreen'),
+  workspace: document.querySelector('.workspace'),
+  viewSwitchBtns: document.querySelectorAll('.view-switch-btn'),
+  globalErrorBanner: document.getElementById('globalErrorBanner'),
+  globalErrorText: document.getElementById('globalErrorText'),
+  dismissErrorBtn: document.getElementById('dismissErrorBtn'),
   chatMessages: document.getElementById('chatMessages'),
+  chatTyping: document.getElementById('chatTyping'),
   quickReplies: document.getElementById('quickReplies'),
   chatForm: document.getElementById('chatForm'),
   chatInput: document.getElementById('chatInput'),
+  sendBtn: document.getElementById('sendBtn'),
   resetChatBtn: document.getElementById('resetChatBtn'),
   chatFlowStatus: document.getElementById('chatFlowStatus'),
   stepProgress: document.getElementById('stepProgress'),
   syncBadge: document.getElementById('syncBadge'),
+  syncBadgeText: document.getElementById('syncBadgeText'),
+  sidebarDbMode: document.getElementById('sidebarDbMode'),
   leadsCount: document.getElementById('leadsCount'),
   partnersCount: document.getElementById('partnersCount'),
   alertsCount: document.getElementById('alertsCount'),
+  kpiLeads: document.getElementById('kpiLeads'),
+  kpiNewLeads: document.getElementById('kpiNewLeads'),
+  kpiPartners: document.getElementById('kpiPartners'),
+  kpiOpenAlerts: document.getElementById('kpiOpenAlerts'),
+  leadsTableWrap: document.getElementById('leadsTableWrap'),
+  leadsEmptyState: document.getElementById('leadsEmptyState'),
   leadsTableBody: document.getElementById('leadsTableBody'),
+  partnersTableWrap: document.getElementById('partnersTableWrap'),
+  partnersEmptyState: document.getElementById('partnersEmptyState'),
   partnersTableBody: document.getElementById('partnersTableBody'),
   alertsList: document.getElementById('alertsList'),
-  refreshDataBtn: document.getElementById('refreshDataBtn'),
+  refreshTriggers: document.querySelectorAll('.refresh-trigger'),
   integrationForm: document.getElementById('integrationForm'),
   integrationFeedback: document.getElementById('integrationFeedback'),
   appsScriptUrl: document.getElementById('appsScriptUrl'),
   appsScriptSecret: document.getElementById('appsScriptSecret'),
-  managementWebhookUrl: document.getElementById('managementWebhookUrl')
+  managementWebhookUrl: document.getElementById('managementWebhookUrl'),
+  loginModal: document.getElementById('loginModal'),
+  openLoginBtn: document.getElementById('openLoginBtn'),
+  sidebarLoginBtn: document.getElementById('sidebarLoginBtn'),
+  closeLoginBtn: document.getElementById('closeLoginBtn'),
+  loginForm: document.getElementById('loginForm'),
+  loginEmail: document.getElementById('loginEmail'),
+  loginNotice: document.getElementById('loginNotice')
 };
 
 function escapeHtml(text) {
@@ -39,6 +65,24 @@ function formatMessageHtml(text) {
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function showError(message) {
+  els.globalErrorText.textContent = message;
+  els.globalErrorBanner.hidden = false;
+}
+
+function hideError() {
+  els.globalErrorBanner.hidden = true;
+}
+
+async function apiJson(url, options = {}) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed with status ${res.status}`);
+  }
+  return data;
 }
 
 function appendMessage(role, content) {
@@ -61,10 +105,17 @@ function renderQuickReplies(items = []) {
   }
 }
 
+function setSendingState(isSending) {
+  state.sending = isSending;
+  els.sendBtn.disabled = isSending;
+  els.chatInput.disabled = isSending;
+  els.chatTyping.hidden = !isSending;
+}
+
 function updateProgressUI(payload) {
   const mode = payload.mode || 'idle';
   const labels = {
-    idle: 'Ready · Approved company info & lead capture',
+    idle: 'Ready · Approved company info & step-by-step capture',
     collecting_customer: 'Collecting Transport Enquiry (1 question at a time)',
     confirming_customer: 'Awaiting Customer Confirmation',
     collecting_partner: 'Collecting Fleet Partner Details',
@@ -89,70 +140,102 @@ function updateProgressUI(payload) {
 }
 
 async function startNewConversation() {
-  state.sessionId = null;
-  els.chatMessages.innerHTML = '';
-  const res = await fetch('/api/chat/welcome', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({})
-  });
-  const data = await res.json();
-  state.sessionId = data.sessionId;
-  appendMessage('assistant', data.reply);
-  renderQuickReplies(data.quickReplies);
-  updateProgressUI(data);
+  try {
+    hideError();
+    state.sessionId = null;
+    els.chatMessages.innerHTML = '';
+    setSendingState(true);
+    const data = await apiJson('/api/chat/welcome', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    state.sessionId = data.sessionId;
+    appendMessage('assistant', data.reply);
+    renderQuickReplies(data.quickReplies);
+    updateProgressUI(data);
+  } catch (err) {
+    showError(`Unable to start conversation: ${err.message}`);
+  } finally {
+    setSendingState(false);
+    els.chatInput.focus();
+  }
 }
 
 async function sendMessage(text) {
   const trimmed = text.trim();
-  if (!trimmed) return;
+  if (!trimmed || state.sending) return;
+  hideError();
   appendMessage('user', trimmed);
   els.chatInput.value = '';
   renderQuickReplies([]);
+  setSendingState(true);
 
-  const res = await fetch('/api/chat/message', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: state.sessionId, message: trimmed })
-  });
-  const data = await res.json();
-  state.sessionId = data.sessionId;
-  appendMessage('assistant', data.reply);
-  renderQuickReplies(data.quickReplies);
-  updateProgressUI(data);
-
-  await refreshDashboard();
+  try {
+    const data = await apiJson('/api/chat/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: state.sessionId, message: trimmed })
+    });
+    state.sessionId = data.sessionId;
+    appendMessage('assistant', data.reply);
+    renderQuickReplies(data.quickReplies);
+    updateProgressUI(data);
+    await refreshDashboard();
+  } catch (err) {
+    showError(`Message failed: ${err.message}`);
+  } finally {
+    setSendingState(false);
+    els.chatInput.focus();
+  }
 }
 
 async function refreshDashboard() {
-  const [leadsRes, partnersRes, alertsRes, statusRes] = await Promise.all([
-    fetch('/api/leads'),
-    fetch('/api/partners'),
-    fetch('/api/alerts'),
-    fetch('/api/integrations')
-  ]);
+  try {
+    const [leadsData, partnersData, alertsData, statusData] = await Promise.all([
+      apiJson('/api/leads'),
+      apiJson('/api/partners'),
+      apiJson('/api/alerts'),
+      apiJson('/api/integrations')
+    ]);
 
-  const leadsData = await leadsRes.json();
-  const partnersData = await partnersRes.json();
-  const alertsData = await alertsRes.json();
-  const statusData = await statusRes.json();
+    const leads = leadsData.leads || [];
+    const partners = partnersData.partners || [];
+    const alerts = alertsData.alerts || [];
 
-  renderLeads(leadsData.leads || []);
-  renderPartners(partnersData.partners || []);
-  renderAlerts(alertsData.alerts || []);
+    renderLeads(leads);
+    renderPartners(partners);
+    renderAlerts(alerts);
 
-  if (statusData.googleSheetsConfigured) {
-    els.syncBadge.textContent = 'Google Sheets Connected';
-    els.syncBadge.className = 'badge badge-connected';
-  } else {
-    els.syncBadge.textContent = 'Local Test DB Mode';
-    els.syncBadge.className = 'badge badge-local';
+    const newLeads = leads.filter((l) => l['Lead Status'] === 'New').length;
+    const openAlerts = alerts.filter((a) => !String(a.status).startsWith('Resolved')).length;
+    els.kpiLeads.textContent = String(leads.length);
+    els.kpiNewLeads.textContent = String(newLeads);
+    els.kpiPartners.textContent = String(partners.length);
+    els.kpiOpenAlerts.textContent = String(openAlerts);
+
+    if (statusData.googleSheetsConfigured) {
+      els.syncBadgeText.textContent = 'Google Sheets Connected';
+      els.syncBadge.className = 'badge badge-connected';
+      els.sidebarDbMode.textContent = 'Google Sheets Live';
+    } else {
+      els.syncBadgeText.textContent = 'Local Test DB Mode';
+      els.syncBadge.className = 'badge badge-local';
+      els.sidebarDbMode.textContent = 'Test Sample Data';
+    }
+  } catch (err) {
+    showError(`Unable to refresh dashboard data: ${err.message}`);
   }
 }
 
 function renderLeads(leads) {
   els.leadsCount.textContent = String(leads.length);
   els.leadsTableBody.innerHTML = '';
+
+  const isEmpty = leads.length === 0;
+  els.leadsEmptyState.hidden = !isEmpty;
+  els.leadsTableWrap.hidden = isEmpty;
+  if (isEmpty) return;
 
   const cols = [
     'Lead ID', 'Enquiry Date', 'Customer Name', 'Mobile Number', 'Company Name',
@@ -168,6 +251,7 @@ function renderLeads(leads) {
       if (col === 'Lead Status') {
         const select = document.createElement('select');
         select.className = 'status-select';
+        select.setAttribute('aria-label', `Lead status for ${row['Lead ID']}`);
         for (const opt of ['New', 'Management Review', 'Quoted', 'Follow-up Scheduled', 'Confirmed', 'Closed']) {
           const o = document.createElement('option');
           o.value = opt;
@@ -176,11 +260,16 @@ function renderLeads(leads) {
           select.appendChild(o);
         }
         select.addEventListener('change', async () => {
-          await fetch(`/api/leads/${encodeURIComponent(row['Lead ID'])}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 'Lead Status': select.value })
-          });
+          try {
+            await apiJson(`/api/leads/${encodeURIComponent(row['Lead ID'])}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ 'Lead Status': select.value })
+            });
+            await refreshDashboard();
+          } catch (err) {
+            showError(`Failed to update lead status: ${err.message}`);
+          }
         });
         td.appendChild(select);
       } else {
@@ -195,6 +284,11 @@ function renderLeads(leads) {
 function renderPartners(partners) {
   els.partnersCount.textContent = String(partners.length);
   els.partnersTableBody.innerHTML = '';
+
+  const isEmpty = partners.length === 0;
+  els.partnersEmptyState.hidden = !isEmpty;
+  els.partnersTableWrap.hidden = isEmpty;
+  if (isEmpty) return;
 
   const cols = [
     'Partner Name', 'Mobile Number', 'City', 'Vehicle Type', 'Number of Vehicles',
@@ -218,7 +312,10 @@ function renderAlerts(alerts) {
   els.alertsList.innerHTML = '';
 
   if (alerts.length === 0) {
-    els.alertsList.innerHTML = '<p class="subtext">No management alerts logged yet.</p>';
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.innerHTML = '<h4>No Management Alerts</h4><p>Pricing requests, complaints, and new leads will appear here.</p>';
+    els.alertsList.appendChild(empty);
     return;
   }
 
@@ -246,8 +343,12 @@ function renderAlerts(alerts) {
       btn.className = 'btn btn-outline';
       btn.textContent = 'Resolve';
       btn.addEventListener('click', async () => {
-        await fetch(`/api/alerts/${encodeURIComponent(alert.id)}/resolve`, { method: 'POST' });
-        await refreshDashboard();
+        try {
+          await apiJson(`/api/alerts/${encodeURIComponent(alert.id)}/resolve`, { method: 'POST' });
+          await refreshDashboard();
+        } catch (err) {
+          showError(`Failed to resolve alert: ${err.message}`);
+        }
       });
       card.appendChild(btn);
     }
@@ -256,13 +357,41 @@ function renderAlerts(alerts) {
   }
 }
 
-// Tabs
+function openLoginModal() {
+  els.loginModal.hidden = false;
+  els.loginEmail.focus();
+}
+
+function closeLoginModal() {
+  els.loginModal.hidden = true;
+}
+
+// Sidebar / Tab Navigation with keyboard accessibility
 for (const tabBtn of document.querySelectorAll('.tab')) {
   tabBtn.addEventListener('click', () => {
-    for (const b of document.querySelectorAll('.tab')) b.classList.remove('active');
-    for (const c of document.querySelectorAll('.tab-content')) c.classList.remove('active');
+    for (const b of document.querySelectorAll('.tab')) {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    }
+    for (const c of document.querySelectorAll('.tab-content')) {
+      c.classList.remove('active');
+    }
     tabBtn.classList.add('active');
+    tabBtn.setAttribute('aria-selected', 'true');
     document.getElementById(`tab-${tabBtn.dataset.tab}`).classList.add('active');
+  });
+}
+
+// Mobile / Tablet View Switcher
+for (const btn of els.viewSwitchBtns) {
+  btn.addEventListener('click', () => {
+    for (const b of els.viewSwitchBtns) {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    }
+    btn.classList.add('active');
+    btn.setAttribute('aria-selected', 'true');
+    els.workspace.dataset.activeView = btn.dataset.view;
   });
 }
 
@@ -272,28 +401,53 @@ els.chatForm.addEventListener('submit', (e) => {
 });
 
 els.resetChatBtn.addEventListener('click', startNewConversation);
-els.refreshDataBtn.addEventListener('click', refreshDashboard);
+els.dismissErrorBtn.addEventListener('click', hideError);
+for (const btn of els.refreshTriggers) {
+  btn.addEventListener('click', refreshDashboard);
+}
+
+els.openLoginBtn.addEventListener('click', openLoginModal);
+els.sidebarLoginBtn.addEventListener('click', openLoginModal);
+els.closeLoginBtn.addEventListener('click', closeLoginModal);
+els.loginModal.addEventListener('click', (e) => {
+  if (e.target === els.loginModal) closeLoginModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.loginModal.hidden) closeLoginModal();
+});
+
+els.loginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  els.loginNotice.textContent =
+    'Login preview received. Full password-hashed authentication and role permissions will be enabled in Phase 11.';
+});
 
 els.integrationForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const res = await fetch('/api/integrations', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      appsScriptUrl: els.appsScriptUrl.value,
-      appsScriptSecret: els.appsScriptSecret.value,
-      managementWebhookUrl: els.managementWebhookUrl.value
-    })
-  });
-  const data = await res.json();
-  els.integrationFeedback.textContent = data.googleSheetsConfigured
-    ? 'Google Apps Script URL configured! New confirmed enquiries will sync live.'
-    : 'Running in Local Test Database mode (sample data only).';
-  await refreshDashboard();
+  try {
+    const data = await apiJson('/api/integrations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        appsScriptUrl: els.appsScriptUrl.value,
+        appsScriptSecret: els.appsScriptSecret.value,
+        managementWebhookUrl: els.managementWebhookUrl.value
+      })
+    });
+    els.integrationFeedback.textContent = data.googleSheetsConfigured
+      ? 'Google Apps Script URL configured! New confirmed enquiries will sync live.'
+      : 'Running in Local Test Database mode (sample data only).';
+    await refreshDashboard();
+  } catch (err) {
+    showError(`Failed to save integration settings: ${err.message}`);
+  }
 });
 
-// Boot
+// Boot Application & Dismiss Loading Screen
 (async () => {
-  await startNewConversation();
-  await refreshDashboard();
+  try {
+    await Promise.all([startNewConversation(), refreshDashboard()]);
+  } finally {
+    els.loadingScreen.classList.add('is-hidden');
+  }
 })();

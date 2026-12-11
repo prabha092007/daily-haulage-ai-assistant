@@ -3,195 +3,420 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily Haulage AI Customer Assistant</title>
+  <title>Daily Haulage AI Assistant | Transport &amp; Logistics Solutions</title>
+  <link rel="icon" type="image/png" href="/images/daily-haulage-logo.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Loading Screen (Official Logo #1) -->
+  <div id="loadingScreen" class="loading-screen" role="status" aria-live="polite" aria-label="Loading Daily Haulage AI Assistant">
+    <div class="loading-card glass-surface">
+      <img
+        src="/images/daily-haulage-logo.png"
+        alt="Daily Haulage Transport & Logistics Solutions"
+        class="brand-logo brand-logo-lg"
+      />
+      <p class="loading-title">Initializing Daily Haulage AI Assistant</p>
+      <div class="loading-bar" aria-hidden="true">
+        <div class="loading-bar-fill"></div>
+      </div>
+      <p class="loading-subtitle">Moving Possibilities Connecting Destination.</p>
+    </div>
+  </div>
+
+  <!-- Application Header (Official Logo #2) -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge">DH</div>
-      <div>
+      <a href="/" class="logo-frame" aria-label="Daily Haulage Home">
+        <img
+          src="/images/daily-haulage-logo.png"
+          alt="Daily Haulage Transport & Logistics Solutions"
+          class="brand-logo brand-logo-header"
+        />
+      </a>
+      <div class="brand-copy">
         <h1>Daily Haulage AI Assistant</h1>
-        <p class="tagline">Moving Possibilities Connecting Destination. &middot; Prototype (Test Data Only)</p>
+        <p class="tagline">Moving Possibilities Connecting Destination. &middot; Prototype Workspace</p>
       </div>
     </div>
-    <div class="topbar-status">
-      <span id="syncBadge" class="badge badge-local">Local Test DB Mode</span>
-      <button id="resetChatBtn" class="btn btn-outline" type="button">New Conversation</button>
+
+    <div class="topbar-actions">
+      <span id="syncBadge" class="badge badge-local" title="Database synchronization mode">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="syncBadgeText">Local Test DB Mode</span>
+      </span>
+      <button id="openLoginBtn" class="btn btn-glass" type="button">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+        <span>Staff Login</span>
+      </button>
+      <button id="resetChatBtn" class="btn btn-accent" type="button">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+        <span>New Chat</span>
+      </button>
     </div>
   </header>
 
-  <main class="workspace">
-    <!-- Left Panel: AI Customer Chatbot -->
-    <section class="chat-panel" aria-label="AI Chatbot">
+  <!-- Mobile / Tablet View Switcher -->
+  <div class="mobile-view-switch" role="tablist" aria-label="Workspace View">
+    <button class="view-switch-btn active" data-view="chat" type="button" role="tab" aria-selected="true">
+      AI Customer Assistant
+    </button>
+    <button class="view-switch-btn" data-view="admin" type="button" role="tab" aria-selected="false">
+      Admin Console
+    </button>
+  </div>
+
+  <!-- Global Error Banner -->
+  <div id="globalErrorBanner" class="error-banner" role="alert" hidden>
+    <div class="error-banner-inner">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <span id="globalErrorText">Something went wrong. Please try again.</span>
+    </div>
+    <button id="dismissErrorBtn" class="btn-icon" type="button" aria-label="Dismiss error">&times;</button>
+  </div>
+
+  <main class="workspace" data-active-view="chat">
+    <!-- Left Panel: Customer Chatbot -->
+    <section class="chat-panel glass-card" aria-label="Daily Haulage AI Chatbot">
       <div class="panel-header">
-        <div>
-          <h2>Customer &amp; Fleet Chat</h2>
-          <p class="subtext" id="chatFlowStatus">Ready &middot; Approved company info &amp; step-by-step lead capture</p>
+        <div class="panel-header-info">
+          <div class="assistant-badge" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+          </div>
+          <div>
+            <h2>Customer &amp; Fleet Assistant</h2>
+            <p class="subtext" id="chatFlowStatus">Ready &middot; Approved company info &amp; step-by-step capture</p>
+          </div>
         </div>
         <div class="progress-pill" id="stepProgress" hidden></div>
       </div>
 
-      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+      <!-- Chatbot Welcome Area (Official Logo #3) -->
+      <div class="chat-welcome-banner">
+        <img
+          src="/images/daily-haulage-logo.png"
+          alt="Daily Haulage Transport & Logistics Solutions"
+          class="brand-logo brand-logo-welcome"
+        />
+        <div class="welcome-banner-copy">
+          <h3>Welcome to Daily Haulage Transport &amp; Logistics</h3>
+          <p>Enquiries, approved service guidance &amp; fleet onboarding in one place.</p>
+        </div>
+      </div>
 
-      <div id="quickReplies" class="quick-replies"></div>
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation messages"></div>
+
+      <div id="chatTyping" class="typing-indicator" hidden aria-live="polite">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span>Assistant is preparing your response...</span>
+      </div>
+
+      <div id="quickReplies" class="quick-replies" aria-label="Quick reply suggestions"></div>
 
       <form id="chatForm" class="chat-input-bar">
+        <label for="chatInput" class="sr-only">Type your message</label>
         <input
           id="chatInput"
           type="text"
-          placeholder="Ask about services, start a transport enquiry, or test guardrails..."
+          placeholder="Ask about transport services, start an enquiry, or register a fleet..."
           autocomplete="off"
           required
         />
-        <button class="btn btn-primary" type="submit">Send</button>
+        <button id="sendBtn" class="btn btn-primary" type="submit">
+          <span>Send</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
+        </button>
       </form>
 
       <div class="guardrail-banner">
-        <strong>Guardrail Active:</strong> Never invents prices, vehicle availability, or delivery timelines. Escalates quotes &amp; complaints to management.
+        <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        <span><strong>Guardrail Active:</strong> Never invents prices, vehicle availability, or delivery timelines. Quotes &amp; complaints escalate to management.</span>
       </div>
     </section>
 
-    <!-- Right Panel: Live Test Lead Database & Management Console -->
-    <section class="dashboard-panel" aria-label="Lead Database and Management Console">
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="leads" type="button">
-          Customer Leads <span class="count-pill" id="leadsCount">0</span>
-        </button>
-        <button class="tab" data-tab="partners" type="button">
-          Fleet Partners <span class="count-pill" id="partnersCount">0</span>
-        </button>
-        <button class="tab" data-tab="alerts" type="button">
-          Management Alerts <span class="count-pill alert-pill" id="alertsCount">0</span>
-        </button>
-        <button class="tab" data-tab="setup" type="button">
-          Sheets &amp; Approvals
-        </button>
-      </nav>
-
-      <!-- Tab 1: Customer Leads (Sheet 1) -->
-      <div class="tab-content active" id="tab-leads">
-        <div class="sheet-toolbar">
-          <div>
-            <h3>Sheet 1 – Customer Leads</h3>
-            <p class="subtext">Google Sheet: <em>Daily Haulage – Test Customer Lead Database</em> (dummy/sample data only)</p>
+    <!-- Right Panel: Admin Dashboard Shell with Sidebar -->
+    <section class="dashboard-shell glass-card" aria-label="Admin Dashboard and Lead Console">
+      <!-- Admin Sidebar (Official Logo #4) -->
+      <aside class="admin-sidebar" aria-label="Dashboard Navigation">
+        <div class="sidebar-brand">
+          <div class="logo-frame logo-frame-sidebar">
+            <img
+              src="/images/daily-haulage-logo.png"
+              alt="Daily Haulage Logo"
+              class="brand-logo brand-logo-sidebar"
+            />
           </div>
-          <a class="btn btn-outline" href="/api/export/customer_leads">Export CSV</a>
+          <span class="sidebar-caption">Operations Console</span>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Lead ID</th>
-                <th>Enquiry Date</th>
-                <th>Customer Name</th>
-                <th>Mobile Number</th>
-                <th>Company Name</th>
-                <th>Pickup Location</th>
-                <th>Delivery Location</th>
-                <th>Goods Type</th>
-                <th>Approximate Weight</th>
-                <th>Vehicle Requirement</th>
-                <th>Required Date</th>
-                <th>Remarks</th>
-                <th>Lead Source</th>
-                <th>Lead Status</th>
-                <th>Assigned Staff</th>
-                <th>Follow-up Date</th>
-              </tr>
-            </thead>
-            <tbody id="leadsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
 
-      <!-- Tab 2: Fleet Partner Enquiries (Sheet 2) -->
-      <div class="tab-content" id="tab-partners">
-        <div class="sheet-toolbar">
-          <div>
-            <h3>Sheet 2 – Fleet Partner Enquiries</h3>
-            <p class="subtext">Verified &amp; pending test fleet partner registrations</p>
+        <nav class="sidebar-nav" role="tablist" aria-label="Admin Sections">
+          <button class="tab active" data-tab="leads" type="button" role="tab" aria-selected="true" aria-controls="tab-leads">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <rect x="8" y="2" width="8" height="4" rx="1" />
+            </svg>
+            <span class="tab-label">Customer Leads</span>
+            <span class="count-pill" id="leadsCount">0</span>
+          </button>
+
+          <button class="tab" data-tab="partners" type="button" role="tab" aria-selected="false" aria-controls="tab-partners">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="1" y="3" width="15" height="13" />
+              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+              <circle cx="5.5" cy="18.5" r="2.5" />
+              <circle cx="18.5" cy="18.5" r="2.5" />
+            </svg>
+            <span class="tab-label">Fleet Partners</span>
+            <span class="count-pill" id="partnersCount">0</span>
+          </button>
+
+          <button class="tab" data-tab="alerts" type="button" role="tab" aria-selected="false" aria-controls="tab-alerts">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span class="tab-label">Management Alerts</span>
+            <span class="count-pill alert-pill" id="alertsCount">0</span>
+          </button>
+
+          <button class="tab" data-tab="setup" type="button" role="tab" aria-selected="false" aria-controls="tab-setup">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="3" y1="9" x2="21" y2="9" />
+              <line x1="9" y1="21" x2="9" y2="9" />
+            </svg>
+            <span class="tab-label">Sheets &amp; Approvals</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-meta">
+            <span class="meta-label">Database</span>
+            <strong id="sidebarDbMode">Test Sample Data</strong>
           </div>
-          <a class="btn btn-outline" href="/api/export/fleet_partner">Export CSV</a>
+          <button id="sidebarLoginBtn" class="btn btn-sidebar-login" type="button">
+            Staff Portal Login
+          </button>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Partner Name</th>
-                <th>Mobile Number</th>
-                <th>City</th>
-                <th>Vehicle Type</th>
-                <th>Number of Vehicles</th>
-                <th>Vehicle Capacity</th>
-                <th>Preferred Routes</th>
-                <th>Availability</th>
-                <th>Verification Status</th>
-              </tr>
-            </thead>
-            <tbody id="partnersTableBody"></tbody>
-          </table>
-        </div>
-      </div>
+      </aside>
 
-      <!-- Tab 3: Management Alerts -->
-      <div class="tab-content" id="tab-alerts">
-        <div class="sheet-toolbar">
-          <div>
-            <h3>Management Notifications &amp; Escalations</h3>
-            <p class="subtext">Triggered on new leads, pricing/availability/ETA queries, complaints, and out-of-scope questions</p>
+      <!-- Main Dashboard Content -->
+      <div class="dashboard-main">
+        <!-- KPI Summary Strip -->
+        <div class="kpi-strip" aria-label="Summary metrics">
+          <div class="kpi-card">
+            <span class="kpi-label">Customer Leads</span>
+            <strong class="kpi-value" id="kpiLeads">0</strong>
           </div>
-          <button id="refreshDataBtn" class="btn btn-outline" type="button">Refresh</button>
-        </div>
-        <div id="alertsList" class="alerts-list"></div>
-      </div>
-
-      <!-- Tab 4: Google Sheets Setup & Approvals -->
-      <div class="tab-content" id="tab-setup">
-        <div class="setup-grid">
-          <div class="card">
-            <h3>Connect Google Apps Script (Test Account Only)</h3>
-            <p class="subtext">
-              Deploy <code>google-apps-script/Code.gs</code> inside your approved <strong>Daily Haulage Test</strong> Google Sheet, then paste the Web App URL below.
-            </p>
-            <form id="integrationForm" class="stack-form">
-              <label>
-                Google Apps Script Web App URL
-                <input id="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-              </label>
-              <label>
-                Shared Secret (optional)
-                <input id="appsScriptSecret" type="password" placeholder="Matches SHARED_SECRET in Apps Script" />
-              </label>
-              <label>
-                Management Webhook URL (optional Slack / n8n)
-                <input id="managementWebhookUrl" type="url" placeholder="https://..." />
-              </label>
-              <button class="btn btn-primary" type="submit">Save Integration Settings</button>
-            </form>
-            <p id="integrationFeedback" class="feedback-msg"></p>
+          <div class="kpi-card">
+            <span class="kpi-label">New Enquiries</span>
+            <strong class="kpi-value" id="kpiNewLeads">0</strong>
           </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Fleet Partners</span>
+            <strong class="kpi-value" id="kpiPartners">0</strong>
+          </div>
+          <div class="kpi-card kpi-card-alert">
+            <span class="kpi-label">Open Alerts</span>
+            <strong class="kpi-value" id="kpiOpenAlerts">0</strong>
+          </div>
+        </div>
 
-          <div class="card">
-            <h3>Project Rules &amp; Management Approvals</h3>
-            <ul class="checklist">
-              <li>Use only dummy/sample data during prototype testing.</li>
-              <li>Do not connect live company accounts or personal Google accounts without written approval.</li>
-              <li>Do not activate paid APIs or subscriptions without management sign-off.</li>
-              <li>Text chatbot first; Voice Agent is planned for the next phase after Day 5 review.</li>
-              <li>Try Demo Scenarios in Chat:
-                <ul>
-                  <li>Complete a full transport enquiry &rarr; see new <code>DH-...</code> Lead ID appear in Sheet 1.</li>
-                  <li>Ask <em>"What is the price from Pune to Delhi?"</em> &rarr; verify guardrail + alert.</li>
-                  <li>Start an enquiry and type <em>"cancel"</em> mid-way &rarr; verify incomplete handling.</li>
-                </ul>
-              </li>
-            </ul>
+        <!-- Tab 1: Customer Leads (Sheet 1) -->
+        <div class="tab-content active" id="tab-leads" role="tabpanel">
+          <div class="sheet-toolbar">
+            <div>
+              <h3>Sheet 1 &ndash; Customer Leads</h3>
+              <p class="subtext">Google Sheet: <em>Daily Haulage &ndash; Test Customer Lead Database</em> (sample test data)</p>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-outline refresh-trigger" type="button">Refresh</button>
+              <a class="btn btn-primary" href="/api/export/customer_leads">Export CSV</a>
+            </div>
+          </div>
+          <div id="leadsEmptyState" class="empty-state" hidden>
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+            <h4>No Customer Leads Yet</h4>
+            <p>Submit a transport enquiry in the AI chatbot to generate your first Lead ID.</p>
+          </div>
+          <div class="table-wrap" id="leadsTableWrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Lead ID</th>
+                  <th>Enquiry Date</th>
+                  <th>Customer Name</th>
+                  <th>Mobile Number</th>
+                  <th>Company Name</th>
+                  <th>Pickup Location</th>
+                  <th>Delivery Location</th>
+                  <th>Goods Type</th>
+                  <th>Approximate Weight</th>
+                  <th>Vehicle Requirement</th>
+                  <th>Required Date</th>
+                  <th>Remarks</th>
+                  <th>Lead Source</th>
+                  <th>Lead Status</th>
+                  <th>Assigned Staff</th>
+                  <th>Follow-up Date</th>
+                </tr>
+              </thead>
+              <tbody id="leadsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 2: Fleet Partner Enquiries (Sheet 2) -->
+        <div class="tab-content" id="tab-partners" role="tabpanel">
+          <div class="sheet-toolbar">
+            <div>
+              <h3>Sheet 2 &ndash; Fleet Partner Enquiries</h3>
+              <p class="subtext">Fleet operator and commercial vehicle registrations</p>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-outline refresh-trigger" type="button">Refresh</button>
+              <a class="btn btn-primary" href="/api/export/fleet_partner">Export CSV</a>
+            </div>
+          </div>
+          <div id="partnersEmptyState" class="empty-state" hidden>
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="1" y="3" width="15" height="13" />
+              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+              <circle cx="5.5" cy="18.5" r="2.5" />
+              <circle cx="18.5" cy="18.5" r="2.5" />
+            </svg>
+            <h4>No Fleet Partner Registrations</h4>
+            <p>Use &ldquo;Register as a fleet partner&rdquo; in the chatbot to test partner onboarding.</p>
+          </div>
+          <div class="table-wrap" id="partnersTableWrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Partner Name</th>
+                  <th>Mobile Number</th>
+                  <th>City</th>
+                  <th>Vehicle Type</th>
+                  <th>Number of Vehicles</th>
+                  <th>Vehicle Capacity</th>
+                  <th>Preferred Routes</th>
+                  <th>Availability</th>
+                  <th>Verification Status</th>
+                </tr>
+              </thead>
+              <tbody id="partnersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 3: Management Alerts -->
+        <div class="tab-content" id="tab-alerts" role="tabpanel">
+          <div class="sheet-toolbar">
+            <div>
+              <h3>Management Notifications &amp; Escalations</h3>
+              <p class="subtext">Logged for new leads, quotes, availability/ETA queries, complaints, and out-of-scope questions</p>
+            </div>
+            <button id="refreshDataBtn" class="btn btn-outline refresh-trigger" type="button">Refresh</button>
+          </div>
+          <div id="alertsList" class="alerts-list"></div>
+        </div>
+
+        <!-- Tab 4: Google Sheets Setup & Approvals -->
+        <div class="tab-content" id="tab-setup" role="tabpanel">
+          <div class="setup-grid">
+            <div class="card">
+              <h3>Connect Google Apps Script (Test Account Only)</h3>
+              <p class="subtext">
+                Deploy <code>google-apps-script/Code.gs</code> inside your approved <strong>Daily Haulage Test</strong> Google Sheet, then paste the Web App URL below.
+              </p>
+              <form id="integrationForm" class="stack-form">
+                <label>
+                  Google Apps Script Web App URL
+                  <input id="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+                </label>
+                <label>
+                  Shared Secret (optional)
+                  <input id="appsScriptSecret" type="password" placeholder="Matches SHARED_SECRET in Apps Script" />
+                </label>
+                <label>
+                  Management Webhook URL (optional Slack / n8n)
+                  <input id="managementWebhookUrl" type="url" placeholder="https://..." />
+                </label>
+                <button class="btn btn-primary" type="submit">Save Integration Settings</button>
+              </form>
+              <p id="integrationFeedback" class="feedback-msg" role="status"></p>
+            </div>
+
+            <div class="card">
+              <h3>Governance &amp; Prototype Guidelines</h3>
+              <ul class="checklist">
+                <li>Use only dummy/sample data during prototype testing.</li>
+                <li>Never connect live company accounts or personal Google accounts without written approval.</li>
+                <li>Never activate paid APIs or subscriptions without management sign-off.</li>
+                <li>Current build status: <strong>Phase 2 Branding &amp; Premium UI/UX</strong> active.</li>
+                <li>Try Demo Scenarios in Chat:
+                  <ul>
+                    <li>Complete a transport enquiry &rarr; see a new <code>DH-...</code> Lead ID in Sheet 1.</li>
+                    <li>Ask <em>&ldquo;What is the price from Pune to Delhi?&rdquo;</em> &rarr; verify guardrail &amp; alert.</li>
+                    <li>Start an enquiry and type <em>&ldquo;cancel&rdquo;</em> mid-way &rarr; verify incomplete handling.</li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- Staff Login Modal (Official Logo #5) -->
+  <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle" hidden>
+    <div class="modal-card glass-surface">
+      <button id="closeLoginBtn" class="modal-close" type="button" aria-label="Close login modal">&times;</button>
+      <div class="login-brand">
+        <img
+          src="/images/daily-haulage-logo.png"
+          alt="Daily Haulage Transport & Logistics Solutions"
+          class="brand-logo brand-logo-login"
+        />
+        <h2 id="loginModalTitle">Staff &amp; Operations Portal</h2>
+        <p class="subtext">Daily Haulage Internal Console</p>
+      </div>
+      <form id="loginForm" class="stack-form">
+        <label>
+          Staff Email
+          <input id="loginEmail" type="email" placeholder="operations@dailyhaulage.example" required />
+        </label>
+        <label>
+          Password
+          <input id="loginPassword" type="password" placeholder="Enter your staff password" required />
+        </label>
+        <button class="btn btn-primary btn-full" type="submit">Sign In to Console</button>
+      </form>
+      <div id="loginNotice" class="login-notice" role="status">
+        Authentication &amp; role-based access control will be activated in <strong>Phase 11</strong>. The console remains accessible in prototype mode for review.
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>
