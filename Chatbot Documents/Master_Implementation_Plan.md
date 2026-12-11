@@ -36,11 +36,11 @@
 
 | Phase | Scope | Dependencies / Notes |
 | :--- | :--- | :--- |
-| **Phase 1 (Current)** | Full codebase audit & implementation roadmap | Completed |
-| **Phase 2 (Current)** | Official Daily Haulage logo (`public/images/daily-haulage-logo.png`), brand palette (`#082B4C`, `#061D38`, `#F5A000`, `#EAF2FA`, `#F4F7FB`), premium responsive UI/UX, glassmorphism, loading screen, admin sidebar, login screen shell, accessible focus/reduced-motion, loading/error/empty states | Preserves all existing APIs & tests |
-| **Phase 3** | Lightweight 3D-style AI Chatbot Avatar with animated waveform and IDLE / LISTENING / PROCESSING / SPEAKING / ERROR states | Pure CSS/SVG/JS 3D depth for high performance |
-| **Phase 4** | Bilingual AI Engine (`en-IN`, `ta-IN`, Tamil script, Tanglish, language selector, persistent session history, optional backend LLM integration) | Optional `OPENAI_API_KEY` / `GEMINI_API_KEY` |
-| **Phase 5** | Customer & Agent Voice Assistant (STT/TTS, Tamil & Indian English, neural TTS provider hook + browser fallback disclosure, transcript edit safety) | Optional neural TTS key; browser Web Speech API fallback |
+| **Phase 1** | Full codebase audit & implementation roadmap | Completed |
+| **Phase 2** | Official Daily Haulage logo (`public/images/daily-haulage-logo.png`), brand palette (`#082B4C`, `#061D38`, `#F5A000`, `#EAF2FA`, `#F4F7FB`), premium responsive UI/UX, glassmorphism, loading screen, admin sidebar, login screen shell, accessible focus/reduced-motion, loading/error/empty states | Completed (Preserves all existing APIs & tests) |
+| **Phase 3** | Lightweight 3D-style AI Chatbot Avatar (`public/avatar.js`) with circular SVG waveform and IDLE / LISTENING / PROCESSING / SPEAKING / ERROR states wired to real chat & Web Speech events | Completed (Zero heavy dependencies; respects `prefers-reduced-motion`) |
+| **Phase 4** | Bilingual AI Engine (`en-IN`, `ta-IN`, Tamil script, Tanglish), automatic detection + `Auto`/`English`/`தமிழ்` selector, persistent conversation history (`data/conversations.json` + `localStorage`), and secure backend `LlmService` with rule-based fallback | Completed (Optional `OPENAI_API_KEY` / `GEMINI_API_KEY` stays backend-only) |
+| **Phase 5 (Current)** | Customer & Agent Voice Assistant (`public/voice.js`, `src/tts.js`, `src/agent.js`, `src/auth.js`): bilingual STT (`en-IN`/`ta-IN`) with editable transcript safety bar, Neural TTS backend + browser fallback badge, voice/speed/pause/resume/stop/mute controls, and permission-protected Agent Voice AI tab | Completed (Optional `TTS_PROVIDER` / `ADMIN_PASSCODE` / `STAFF_PASSCODE` / `VIEWER_PASSCODE`) |
 | **Phase 6 & 7** | 12-step Customer Enquiry (exact vehicles, weight conversion/capacity flag, trip frequency, duplicate guard) & 10-step Fleet Partner Registration + `Fleet Partner ID` + Approve/Reject | Schema migration preserves existing test records |
 | **Phase 8, 9 & 13** | Full Admin Dashboard (KPI cards, search/filter/sort/pagination, notes, staff assignment), Agent AI Assistant (voice/text), Analytics & Charts | Role-gated APIs |
 | **Phase 10, 11 & 12** | Expanded Knowledge Base, Normalized DB + Backup + Password Hashing + RBAC + Audit Logs, Reliable Google Sheets Sync with Retry & Health Check | Preserves existing JSON data via safe migration |

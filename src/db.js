@@ -1,35 +1,44 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { validateIndianMobile, validateOptionalEmail, LEAD_STATUSES } = require('./validation');
 
 const CUSTOMER_LEAD_COLUMNS = [
   'Lead ID',
   'Enquiry Date',
   'Customer Name',
   'Mobile Number',
+  'Email Address',
   'Company Name',
   'Pickup Location',
   'Delivery Location',
   'Goods Type',
   'Approximate Weight',
   'Vehicle Requirement',
+  'Trip Frequency',
   'Required Date',
   'Remarks',
   'Lead Source',
   'Lead Status',
   'Assigned Staff',
-  'Follow-up Date'
+  'Follow-up Date',
+  'Created At'
 ];
 
 const FLEET_PARTNER_COLUMNS = [
+  'Fleet Partner ID',
   'Partner Name',
   'Mobile Number',
-  'City',
+  'Email Address',
+  'Company Name',
   'Vehicle Type',
   'Number of Vehicles',
-  'Vehicle Capacity',
+  'Vehicle Registration Details',
+  'City',
   'Preferred Routes',
   'Availability',
-  'Verification Status'
+  'Additional Details',
+  'Verification Status',
+  'Created At'
 ];
 
 class LeadDatabase {
@@ -38,6 +47,7 @@ class LeadDatabase {
     this.leadsFile = path.join(this.dataDir, 'customer_leads.json');
     this.partnersFile = path.join(this.dataDir, 'fleet_partner_enquiries.json');
     this.alertsFile = path.join(this.dataDir, 'management_alerts.json');
+    this.conversationsFile = path.join(this.dataDir, 'conversations.json');
     this.appsScriptUrl = options.appsScriptUrl ?? process.env.GOOGLE_APPS_SCRIPT_URL ?? '';
     this.appsScriptSecret = options.appsScriptSecret ?? process.env.APPS_SCRIPT_SECRET ?? '';
     this.managementWebhookUrl = options.managementWebhookUrl ?? process.env.MANAGEMENT_WEBHOOK_URL ?? '';
@@ -50,7 +60,7 @@ class LeadDatabase {
     if (!fs.existsSync(this.dataDir)) {
       fs.mkdirSync(this.dataDir, { recursive: true });
     }
-    for (const file of [this.leadsFile, this.partnersFile, this.alertsFile]) {
+    for (const file of [this.leadsFile, this.partnersFile, this.alertsFile, this.conversationsFile]) {
       if (!fs.existsSync(file)) {
         fs.writeFileSync(file, '[]\n', 'utf8');
       }
@@ -71,34 +81,126 @@ class LeadDatabase {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf8');
   }
 
+  _normalizeLeadRecord(row) {
+    return {
+      'Lead ID': row['Lead ID'] || '',
+      'Enquiry Date': row['Enquiry Date'] || '',
+      'Customer Name': row['Customer Name'] || '',
+      'Mobile Number': row['Mobile Number'] || '',
+      'Email Address': row['Email Address'] || 'Not Provided',
+      'Company Name': row['Company Name'] || 'Individual / Not Specified',
+      'Pickup Location': row['Pickup Location'] || '',
+      'Delivery Location': row['Delivery Location'] || '',
+      'Goods Type': row['Goods Type'] || '',
+      'Approximate Weight': row['Approximate Weight'] || '',
+      'Vehicle Requirement': row['Vehicle Requirement'] || '',
+      'Trip Frequency': row['Trip Frequency'] || 'One-time',
+      'Required Date': row['Required Date'] || '',
+      'Remarks': row['Remarks'] || '',
+      'Lead Source': row['Lead Source'] || 'AI Web Chatbot (Test)',
+      'Lead Status': row['Lead Status'] || 'New',
+      'Assigned Staff': row['Assigned Staff'] || 'Pending Assignment',
+      'Follow-up Date': row['Follow-up Date'] || '',
+      'Created At': row['Created At'] || (row['Enquiry Date'] ? `${row['Enquiry Date']}T00:00:00.000Z` : ''),
+      'Capacity Review Required': Boolean(row['Capacity Review Required']),
+      'Internal Notes': Array.isArray(row['Internal Notes']) ? row['Internal Notes'] : []
+    };
+  }
+
+  _normalizePartnerRecord(row, index = 0) {
+    return {
+      'Fleet Partner ID': row['Fleet Partner ID'] || `FP-LEGACY-${String(index + 1).padStart(3, '0')}`,
+      'Partner Name': row['Partner Name'] || '',
+      'Mobile Number': row['Mobile Number'] || '',
+      'Email Address': row['Email Address'] || 'Not Provided',
+      'Company Name': row['Company Name'] || 'Individual Operator',
+      'Vehicle Type': row['Vehicle Type'] || '',
+      'Number of Vehicles': row['Number of Vehicles'] || '',
+      'Vehicle Registration Details': row['Vehicle Registration Details'] || 'Pending RC Details',
+      'City': row['City'] || '',
+      'Preferred Routes': row['Preferred Routes'] || '',
+      'Availability': row['Availability'] || '',
+      'Additional Details': row['Additional Details'] || 'None',
+      'Verification Status': row['Verification Status'] || 'Pending Verification (Test)',
+      'Created At': row['Created At'] || ''
+    };
+  }
+
   getCustomerLeads() {
-    return this._readJson(this.leadsFile);
+    return this._readJson(this.leadsFile).map((row) => this._normalizeLeadRecord(row));
   }
 
   getFleetPartners() {
-    return this._readJson(this.partnersFile);
+    return this._readJson(this.partnersFile).map((row, idx) => this._normalizePartnerRecord(row, idx));
   }
 
   getManagementAlerts() {
     return this._readJson(this.alertsFile);
   }
 
-  generateLeadId(dateObj = new Date()) {
+  getConversations() {
+    return this._readJson(this.conversationsFile);
+  }
+
+  getConversation(sessionId) {
+    if (!sessionId) return null;
+    const all = this.getConversations();
+    return all.find((c) => c.id === sessionId) || null;
+  }
+
+  saveConversation(session) {
+    if (!session || !session.id) return null;
+    const all = this.getConversations();
+    const idx = all.findIndex((c) => c.id === session.id);
+    const snapshot = {
+      id: session.id,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      mode: session.mode,
+      stepIndex: session.stepIndex,
+      languagePreference: session.languagePreference || 'auto',
+      language: session.language || 'en',
+      draft: { ...(session.draft || {}) },
+      editingField: session.editingField || null,
+      history: Array.isArray(session.history) ? session.history : [],
+      lastQuickReplies: Array.isArray(session.lastQuickReplies) ? session.lastQuickReplies : [],
+      lastSavedLeadId: session.lastSavedLeadId || null,
+      lastSavedPartnerId: session.lastSavedPartnerId || null,
+      incompleteLog: session.incompleteLog || null
+    };
+    if (idx === -1) {
+      all.push(snapshot);
+    } else {
+      all[idx] = snapshot;
+    }
+    this._writeJson(this.conversationsFile, all);
+    return snapshot;
+  }
+
+  generateSequentialId(prefixBase, existingIds, dateObj = new Date()) {
     const yyyy = dateObj.getFullYear();
     const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
     const dd = String(dateObj.getDate()).padStart(2, '0');
-    const dateStamp = `${yyyy}${mm}${dd}`;
-    const leads = this.getCustomerLeads();
-    const prefix = `DH-${dateStamp}-`;
+    const prefix = `${prefixBase}-${yyyy}${mm}${dd}-`;
     let maxSeq = 0;
-    for (const row of leads) {
-      const id = String(row['Lead ID'] || '');
+    for (const rawId of existingIds) {
+      const id = String(rawId || '');
       if (id.startsWith(prefix)) {
         const seq = Number.parseInt(id.slice(prefix.length), 10);
         if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
       }
     }
     return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+  }
+
+  generateLeadId(dateObj = new Date()) {
+    const leads = this._readJson(this.leadsFile);
+    return this.generateSequentialId('DH', leads.map((r) => r['Lead ID']), dateObj);
+  }
+
+  generateFleetPartnerId(dateObj = new Date()) {
+    const partners = this._readJson(this.partnersFile);
+    return this.generateSequentialId('FP', partners.map((r) => r['Fleet Partner ID']), dateObj);
   }
 
   formatDateISO(dateObj = new Date()) {
@@ -114,7 +216,50 @@ class LeadDatabase {
     return this.formatDateISO(copy);
   }
 
+  _normalizeMobileDigits(mobile) {
+    return String(mobile || '').replace(/\D/g, '').slice(-10);
+  }
+
   async saveCustomerLead(input) {
+    const mobileCheck = validateIndianMobile(input['Mobile Number']);
+    if (!mobileCheck.valid) {
+      throw new Error('Invalid Indian mobile number.');
+    }
+    const emailCheck = validateOptionalEmail(input['Email Address'] || '');
+    if (!emailCheck.valid) {
+      throw new Error('Invalid email address.');
+    }
+    if (!String(input['Customer Name'] || '').trim() || !String(input['Pickup Location'] || '').trim() || !String(input['Delivery Location'] || '').trim()) {
+      throw new Error('Customer name, pickup location, and delivery location are required.');
+    }
+
+    const rawLeads = this._readJson(this.leadsFile);
+    const pickupNorm = String(input['Pickup Location']).trim().toLowerCase();
+    const deliveryNorm = String(input['Delivery Location']).trim().toLowerCase();
+    const reqDateNorm = String(input['Required Date'] || '').trim().toLowerCase();
+
+    const duplicate = rawLeads.find((existing) => {
+      const samePhone = this._normalizeMobileDigits(existing['Mobile Number']) === mobileCheck.digits10;
+      const samePickup = String(existing['Pickup Location'] || '').trim().toLowerCase() === pickupNorm;
+      const sameDelivery = String(existing['Delivery Location'] || '').trim().toLowerCase() === deliveryNorm;
+      const sameDate = String(existing['Required Date'] || '').trim().toLowerCase() === reqDateNorm;
+      const isOpen = existing['Lead Status'] !== 'Closed';
+      return samePhone && samePickup && sameDelivery && sameDate && isOpen;
+    });
+
+    if (duplicate) {
+      const normalizedDup = this._normalizeLeadRecord(duplicate);
+      return {
+        duplicate: true,
+        record: normalizedDup,
+        syncResult: {
+          synced: false,
+          mode: 'duplicate-prevented',
+          message: `Duplicate enquiry prevented (existing Lead ID: ${normalizedDup['Lead ID']}).`
+        }
+      };
+    }
+
     const now = new Date();
     const leadId = input['Lead ID'] || this.generateLeadId(now);
     const enquiryDate = input['Enquiry Date'] || this.formatDateISO(now);
@@ -123,51 +268,96 @@ class LeadDatabase {
     const record = {
       'Lead ID': leadId,
       'Enquiry Date': enquiryDate,
-      'Customer Name': input['Customer Name'] || '',
-      'Mobile Number': input['Mobile Number'] || '',
+      'Customer Name': String(input['Customer Name']).trim(),
+      'Mobile Number': mobileCheck.normalized,
+      'Email Address': emailCheck.value,
       'Company Name': input['Company Name'] || 'Individual / Not Specified',
-      'Pickup Location': input['Pickup Location'] || '',
-      'Delivery Location': input['Delivery Location'] || '',
-      'Goods Type': input['Goods Type'] || '',
-      'Approximate Weight': input['Approximate Weight'] || '',
-      'Vehicle Requirement': input['Vehicle Requirement'] || '',
-      'Required Date': input['Required Date'] || '',
-      'Remarks': input['Remarks'] || '',
+      'Pickup Location': String(input['Pickup Location']).trim(),
+      'Delivery Location': String(input['Delivery Location']).trim(),
+      'Goods Type': String(input['Goods Type'] || '').trim(),
+      'Approximate Weight': String(input['Approximate Weight'] || '').trim(),
+      'Vehicle Requirement': String(input['Vehicle Requirement'] || '').trim(),
+      'Trip Frequency': String(input['Trip Frequency'] || 'One-time').trim(),
+      'Required Date': String(input['Required Date'] || '').trim(),
+      'Remarks': String(input['Remarks'] || 'None').trim(),
       'Lead Source': input['Lead Source'] || 'AI Web Chatbot (Test)',
       'Lead Status': input['Lead Status'] || 'New',
       'Assigned Staff': input['Assigned Staff'] || 'Pending Assignment',
-      'Follow-up Date': followUpDate
+      'Follow-up Date': followUpDate,
+      'Created At': now.toISOString(),
+      'Capacity Review Required': Boolean(input['Capacity Review Required']),
+      'Internal Notes': []
     };
 
-    const leads = this.getCustomerLeads();
-    leads.push(record);
-    this._writeJson(this.leadsFile, leads);
+    rawLeads.push(record);
+    this._writeJson(this.leadsFile, rawLeads);
 
     const syncResult = await this._syncToGoogleSheets('customer_lead', record);
 
-    return { record, syncResult };
+    return { duplicate: false, record, syncResult };
   }
 
   async saveFleetPartner(input) {
+    const mobileCheck = validateIndianMobile(input['Mobile Number']);
+    if (!mobileCheck.valid) {
+      throw new Error('Invalid Indian mobile number.');
+    }
+    const emailCheck = validateOptionalEmail(input['Email Address'] || '');
+    if (!emailCheck.valid) {
+      throw new Error('Invalid email address.');
+    }
+    if (!String(input['Partner Name'] || '').trim() || !String(input['City'] || '').trim() || !String(input['Vehicle Type'] || '').trim()) {
+      throw new Error('Partner name, city, and vehicle type are required.');
+    }
+
+    const rawPartners = this._readJson(this.partnersFile);
+    const regNorm = String(input['Vehicle Registration Details'] || '').trim().toUpperCase();
+
+    const duplicate = rawPartners.find((existing, idx) => {
+      const norm = this._normalizePartnerRecord(existing, idx);
+      const samePhone = this._normalizeMobileDigits(norm['Mobile Number']) === mobileCheck.digits10;
+      const sameReg = regNorm && norm['Vehicle Registration Details'].trim().toUpperCase() === regNorm;
+      return samePhone && sameReg;
+    });
+
+    if (duplicate) {
+      const normalizedDup = this._normalizePartnerRecord(duplicate);
+      return {
+        duplicate: true,
+        record: normalizedDup,
+        syncResult: {
+          synced: false,
+          mode: 'duplicate-prevented',
+          message: `Duplicate fleet partner registration prevented (existing ID: ${normalizedDup['Fleet Partner ID']}).`
+        }
+      };
+    }
+
+    const now = new Date();
+    const partnerId = input['Fleet Partner ID'] || this.generateFleetPartnerId(now);
     const record = {
-      'Partner Name': input['Partner Name'] || '',
-      'Mobile Number': input['Mobile Number'] || '',
-      'City': input['City'] || '',
-      'Vehicle Type': input['Vehicle Type'] || '',
-      'Number of Vehicles': input['Number of Vehicles'] || '',
-      'Vehicle Capacity': input['Vehicle Capacity'] || '',
-      'Preferred Routes': input['Preferred Routes'] || '',
-      'Availability': input['Availability'] || '',
-      'Verification Status': input['Verification Status'] || 'Pending Verification (Test)'
+      'Fleet Partner ID': partnerId,
+      'Partner Name': String(input['Partner Name']).trim(),
+      'Mobile Number': mobileCheck.normalized,
+      'Email Address': emailCheck.value,
+      'Company Name': String(input['Company Name'] || 'Individual Operator').trim(),
+      'Vehicle Type': String(input['Vehicle Type']).trim(),
+      'Number of Vehicles': String(input['Number of Vehicles'] || '1').trim(),
+      'Vehicle Registration Details': String(input['Vehicle Registration Details'] || 'Pending RC Details').trim(),
+      'City': String(input['City']).trim(),
+      'Preferred Routes': String(input['Preferred Routes'] || '').trim(),
+      'Availability': String(input['Availability'] || '').trim(),
+      'Additional Details': String(input['Additional Details'] || 'None').trim(),
+      'Verification Status': input['Verification Status'] || 'Pending Verification (Test)',
+      'Created At': now.toISOString()
     };
 
-    const partners = this.getFleetPartners();
-    partners.push(record);
-    this._writeJson(this.partnersFile, partners);
+    rawPartners.push(record);
+    this._writeJson(this.partnersFile, rawPartners);
 
     const syncResult = await this._syncToGoogleSheets('fleet_partner', record);
 
-    return { record, syncResult };
+    return { duplicate: false, record, syncResult };
   }
 
   async createManagementAlert({ type, summary, severity = 'normal', leadId = '', conversationId = '', details = null }) {
@@ -197,17 +387,62 @@ class LeadDatabase {
   }
 
   updateLeadStatus(leadId, updates) {
-    const leads = this.getCustomerLeads();
-    const idx = leads.findIndex((r) => r['Lead ID'] === leadId);
+    const rawLeads = this._readJson(this.leadsFile);
+    const idx = rawLeads.findIndex((r) => r['Lead ID'] === leadId);
     if (idx === -1) return null;
-    const allowed = ['Lead Status', 'Assigned Staff', 'Follow-up Date', 'Remarks'];
-    for (const key of allowed) {
+
+    if (updates['Lead Status'] !== undefined) {
+      const nextStatus = String(updates['Lead Status']).trim();
+      if (!LEAD_STATUSES.includes(nextStatus)) {
+        throw new Error(`Invalid lead status: ${nextStatus}`);
+      }
+      rawLeads[idx]['Lead Status'] = nextStatus;
+    }
+
+    for (const key of ['Assigned Staff', 'Follow-up Date', 'Remarks']) {
       if (updates[key] !== undefined) {
-        leads[idx][key] = String(updates[key]);
+        rawLeads[idx][key] = String(updates[key]).trim();
       }
     }
-    this._writeJson(this.leadsFile, leads);
-    return leads[idx];
+
+    this._writeJson(this.leadsFile, rawLeads);
+    return this._normalizeLeadRecord(rawLeads[idx]);
+  }
+
+  addLeadNote(leadId, { note, author }) {
+    const cleanNote = String(note || '').trim();
+    if (!cleanNote) {
+      throw new Error('Note content cannot be empty.');
+    }
+    const rawLeads = this._readJson(this.leadsFile);
+    const idx = rawLeads.findIndex((r) => r['Lead ID'] === leadId);
+    if (idx === -1) return null;
+
+    const existingNotes = Array.isArray(rawLeads[idx]['Internal Notes']) ? rawLeads[idx]['Internal Notes'] : [];
+    existingNotes.unshift({
+      id: `NOTE-${Date.now()}`,
+      author: String(author || 'Staff'),
+      text: cleanNote,
+      createdAt: new Date().toISOString()
+    });
+    rawLeads[idx]['Internal Notes'] = existingNotes;
+    this._writeJson(this.leadsFile, rawLeads);
+    return this._normalizeLeadRecord(rawLeads[idx]);
+  }
+
+  updatePartnerStatus(partnerId, { verificationStatus }) {
+    const rawPartners = this._readJson(this.partnersFile);
+    const idx = rawPartners.findIndex((p, i) => this._normalizePartnerRecord(p, i)['Fleet Partner ID'] === partnerId);
+    if (idx === -1) return null;
+
+    const allowed = ['Pending Verification (Test)', 'Approved', 'Rejected'];
+    if (!allowed.includes(verificationStatus)) {
+      throw new Error(`Invalid verification status: ${verificationStatus}`);
+    }
+    rawPartners[idx]['Fleet Partner ID'] = this._normalizePartnerRecord(rawPartners[idx], idx)['Fleet Partner ID'];
+    rawPartners[idx]['Verification Status'] = verificationStatus;
+    this._writeJson(this.partnersFile, rawPartners);
+    return this._normalizePartnerRecord(rawPartners[idx], idx);
   }
 
   resolveAlert(alertId) {
@@ -235,10 +470,11 @@ class LeadDatabase {
     };
   }
 
-  exportCsv(sheetType) {
+  exportCsv(sheetType, options = {}) {
     const isPartner = sheetType === 'fleet_partner';
     const columns = isPartner ? FLEET_PARTNER_COLUMNS : CUSTOMER_LEAD_COLUMNS;
     const rows = isPartner ? this.getFleetPartners() : this.getCustomerLeads();
+    const maskPii = Boolean(options.maskPii);
 
     const escapeCell = (val) => {
       const str = String(val ?? '');
@@ -248,9 +484,21 @@ class LeadDatabase {
       return str;
     };
 
+    const sanitizeRow = (row) => {
+      if (!maskPii) return row;
+      const copy = { ...row };
+      const digits = String(copy['Mobile Number'] || '').replace(/\D/g, '');
+      copy['Mobile Number'] = digits.length >= 4 ? `******${digits.slice(-4)}` : '****';
+      if (copy['Email Address'] && copy['Email Address'] !== 'Not Provided') {
+        copy['Email Address'] = '***@***';
+      }
+      return copy;
+    };
+
     const lines = [columns.map(escapeCell).join(',')];
     for (const row of rows) {
-      lines.push(columns.map((col) => escapeCell(row[col])).join(','));
+      const safeRow = sanitizeRow(row);
+      lines.push(columns.map((col) => escapeCell(safeRow[col])).join(','));
     }
     return lines.join('\r\n');
   }

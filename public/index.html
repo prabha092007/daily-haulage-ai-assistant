@@ -100,7 +100,17 @@
             <p class="subtext" id="chatFlowStatus">Ready &middot; Approved company info &amp; step-by-step capture</p>
           </div>
         </div>
-        <div class="progress-pill" id="stepProgress" hidden></div>
+        <div class="header-right-tools">
+          <div class="lang-picker">
+            <label for="languageSelect" class="sr-only">Language mode</label>
+            <select id="languageSelect" class="lang-select" aria-label="Language selector">
+              <option value="auto">Auto (EN / தமிழ்)</option>
+              <option value="en">English (en-IN)</option>
+              <option value="ta">தமிழ் (ta-IN)</option>
+            </select>
+          </div>
+          <div class="progress-pill" id="stepProgress" hidden></div>
+        </div>
       </div>
 
       <!-- Chatbot Welcome Area (Official Logo #3) -->
@@ -116,6 +126,101 @@
         </div>
       </div>
 
+      <!-- Phase 3: Interactive 3D AI Chatbot Avatar -->
+      <div id="avatarStage" class="avatar-stage" data-state="IDLE" aria-label="Daily Haulage 3D AI Avatar">
+        <div id="avatarCard3d" class="avatar-rig">
+          <div class="avatar-halo" aria-hidden="true"></div>
+          <div class="avatar-ripple" aria-hidden="true"></div>
+          <div class="avatar-orbit" aria-hidden="true"></div>
+
+          <svg class="avatar-waveform-svg" viewBox="0 0 180 180" aria-hidden="true">
+            <circle class="waveform-track" cx="90" cy="90" r="66" />
+            <g id="avatarWaveformBars"></g>
+          </svg>
+
+          <div class="avatar-bot-3d" aria-hidden="true">
+            <div class="bot-headset-band"></div>
+            <div class="bot-ear bot-ear-left"></div>
+            <div class="bot-ear bot-ear-right"></div>
+            <div class="bot-head-sphere">
+              <div class="bot-specular"></div>
+              <div class="bot-visor">
+                <div class="bot-eyes">
+                  <span class="bot-eye"></span>
+                  <span class="bot-eye"></span>
+                </div>
+                <div class="bot-mouth">
+                  <span class="voice-bar"></span>
+                  <span class="voice-bar"></span>
+                  <span class="voice-bar"></span>
+                  <span class="voice-bar"></span>
+                </div>
+              </div>
+              <div class="bot-collar">DH AI</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="avatar-hud">
+          <div class="avatar-status-row">
+            <span id="avatarStatePill" class="avatar-state-pill">
+              <span class="avatar-state-dot" aria-hidden="true"></span>
+              <span id="avatarStateCode">IDLE</span>
+              <span class="avatar-state-sep">&middot;</span>
+              <span id="avatarStateLabel">Ready</span>
+            </span>
+            <span id="detectedLangBadge" class="lang-badge">en-IN</span>
+            <span id="voiceProviderBadge" class="voice-provider-badge" title="Active speech synthesis source">Browser Fallback Voice</span>
+          </div>
+          <p id="avatarStateDesc" class="avatar-state-desc">Waiting for your message or enquiry.</p>
+          <div class="avatar-controls">
+            <button id="voiceListenBtn" class="btn btn-avatar" type="button" title="Start or stop microphone voice input">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="23" />
+                <line x1="8" y1="23" x2="16" y2="23" />
+              </svg>
+              <span id="voiceListenLabel">Mic Input</span>
+            </button>
+            <button id="speakLastBtn" class="btn btn-avatar" type="button" title="Play or replay latest assistant reply">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <span id="speakLastLabel">Play Reply</span>
+            </button>
+            <button id="voicePauseBtn" class="btn btn-avatar" type="button" disabled title="Pause or resume spoken reply">
+              <span id="voicePauseLabel">Pause</span>
+            </button>
+            <button id="voiceStopBtn" class="btn btn-avatar" type="button" disabled title="Stop spoken reply">
+              <span>Stop</span>
+            </button>
+            <button id="voiceMuteBtn" class="btn btn-avatar" type="button" aria-pressed="false" title="Mute or unmute voice output">
+              <span id="voiceMuteLabel">Unmuted</span>
+            </button>
+          </div>
+          <div class="voice-tuning-row">
+            <label class="voice-control-item">
+              <span>Mic</span>
+              <select id="voiceLocaleSelect" class="voice-mini-select" aria-label="Microphone recognition language">
+                <option value="auto">Auto</option>
+                <option value="en-IN">en-IN</option>
+                <option value="ta-IN">ta-IN (தமிழ்)</option>
+              </select>
+            </label>
+            <label class="voice-control-item">
+              <span>Voice</span>
+              <select id="voiceSelect" class="voice-mini-select" aria-label="Voice selection"></select>
+            </label>
+            <label class="voice-control-item voice-speed-item">
+              <span>Speed <strong id="voiceSpeedLabel">1.0x</strong></span>
+              <input id="voiceSpeedRange" type="range" min="0.75" max="1.5" step="0.05" value="1.0" aria-label="Speech speed" />
+            </label>
+          </div>
+        </div>
+      </div>
+
       <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation messages"></div>
 
       <div id="chatTyping" class="typing-indicator" hidden aria-live="polite">
@@ -124,6 +229,11 @@
       </div>
 
       <div id="quickReplies" class="quick-replies" aria-label="Quick reply suggestions"></div>
+
+      <div id="voiceTranscriptNotice" class="transcript-safety-bar" hidden role="status">
+        <span><strong>Voice transcript captured</strong> &mdash; review or edit below before pressing Send.</span>
+        <button id="clearTranscriptBtn" class="btn-link" type="button">Clear</button>
+      </div>
 
       <form id="chatForm" class="chat-input-bar">
         <label for="chatInput" class="sr-only">Type your message</label>
@@ -196,6 +306,15 @@
             <span class="count-pill alert-pill" id="alertsCount">0</span>
           </button>
 
+          <button class="tab" data-tab="agent" type="button" role="tab" aria-selected="false" aria-controls="tab-agent">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+            </svg>
+            <span class="tab-label">Agent Voice AI</span>
+          </button>
+
           <button class="tab" data-tab="setup" type="button" role="tab" aria-selected="false" aria-controls="tab-setup">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -239,6 +358,19 @@
           </div>
         </div>
 
+        <!-- Admin Auth Gate Banner (protects customer PII until Staff Sign In) -->
+        <div id="adminAuthGate" class="empty-state admin-auth-gate" hidden>
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <h4>Staff Authorization Required</h4>
+          <p>Customer leads, fleet partner contact details, and internal notes are protected. Sign in to view or manage records.</p>
+          <div style="margin-top: 12px;">
+            <button id="adminGateLoginBtn" class="btn btn-primary" type="button">Sign In to Admin Console</button>
+          </div>
+        </div>
+
         <!-- Tab 1: Customer Leads (Sheet 1) -->
         <div class="tab-content active" id="tab-leads" role="tabpanel">
           <div class="sheet-toolbar">
@@ -248,16 +380,38 @@
             </div>
             <div class="toolbar-actions">
               <button class="btn btn-outline refresh-trigger" type="button">Refresh</button>
-              <a class="btn btn-primary" href="/api/export/customer_leads">Export CSV</a>
+              <button id="exportLeadsBtn" class="btn btn-primary" type="button">Export CSV</button>
             </div>
+          </div>
+          <div class="filter-bar">
+            <input id="leadSearchInput" class="filter-input" type="search" placeholder="Search Lead ID, name, mobile, route..." aria-label="Search customer leads" />
+            <select id="leadStatusFilter" class="filter-select" aria-label="Filter by lead status">
+              <option value="">All Statuses</option>
+              <option value="New">New</option>
+              <option value="Contacted">Contacted</option>
+              <option value="Follow-up">Follow-up</option>
+              <option value="Qualified">Qualified</option>
+              <option value="Converted">Converted</option>
+              <option value="Closed">Closed</option>
+            </select>
+            <select id="leadVehicleFilter" class="filter-select" aria-label="Filter by vehicle type">
+              <option value="">All Vehicles</option>
+              <option value="20 ft container">20 ft container</option>
+              <option value="40 ft container">40 ft container</option>
+              <option value="1–7 ton LCV">1–7 ton LCV</option>
+              <option value="32 ft multi-axle closed body">32 ft multi-axle closed body</option>
+              <option value="Open body goods vehicle">Open body goods vehicle</option>
+              <option value="Tipper">Tipper</option>
+              <option value="Not sure / Need guidance">Not sure / Need guidance</option>
+            </select>
           </div>
           <div id="leadsEmptyState" class="empty-state" hidden>
             <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <polyline points="14 2 14 8 20 8" />
             </svg>
-            <h4>No Customer Leads Yet</h4>
-            <p>Submit a transport enquiry in the AI chatbot to generate your first Lead ID.</p>
+            <h4>No Customer Leads Match</h4>
+            <p>Submit a transport enquiry in the AI chatbot or clear your filters.</p>
           </div>
           <div class="table-wrap" id="leadsTableWrap">
             <table>
@@ -267,18 +421,19 @@
                   <th>Enquiry Date</th>
                   <th>Customer Name</th>
                   <th>Mobile Number</th>
+                  <th>Email Address</th>
                   <th>Company Name</th>
                   <th>Pickup Location</th>
                   <th>Delivery Location</th>
                   <th>Goods Type</th>
                   <th>Approximate Weight</th>
                   <th>Vehicle Requirement</th>
+                  <th>Trip Frequency</th>
                   <th>Required Date</th>
                   <th>Remarks</th>
-                  <th>Lead Source</th>
                   <th>Lead Status</th>
-                  <th>Assigned Staff</th>
-                  <th>Follow-up Date</th>
+                  <th>Created At</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="leadsTableBody"></tbody>
@@ -295,8 +450,17 @@
             </div>
             <div class="toolbar-actions">
               <button class="btn btn-outline refresh-trigger" type="button">Refresh</button>
-              <a class="btn btn-primary" href="/api/export/fleet_partner">Export CSV</a>
+              <button id="exportPartnersBtn" class="btn btn-primary" type="button">Export CSV</button>
             </div>
+          </div>
+          <div class="filter-bar">
+            <input id="partnerSearchInput" class="filter-input" type="search" placeholder="Search Partner ID, name, city, registration..." aria-label="Search fleet partners" />
+            <select id="partnerStatusFilter" class="filter-select" aria-label="Filter by verification status">
+              <option value="">All Verification Statuses</option>
+              <option value="Pending Verification (Test)">Pending Verification</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
           </div>
           <div id="partnersEmptyState" class="empty-state" hidden>
             <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -306,21 +470,27 @@
               <circle cx="18.5" cy="18.5" r="2.5" />
             </svg>
             <h4>No Fleet Partner Registrations</h4>
-            <p>Use &ldquo;Register as a fleet partner&rdquo; in the chatbot to test partner onboarding.</p>
+            <p>Use &ldquo;Register as a fleet partner&rdquo; in the chatbot or clear filters.</p>
           </div>
           <div class="table-wrap" id="partnersTableWrap">
             <table>
               <thead>
                 <tr>
+                  <th>Fleet Partner ID</th>
                   <th>Partner Name</th>
                   <th>Mobile Number</th>
-                  <th>City</th>
+                  <th>Email Address</th>
+                  <th>Company Name</th>
                   <th>Vehicle Type</th>
                   <th>Number of Vehicles</th>
-                  <th>Vehicle Capacity</th>
+                  <th>Vehicle Registration</th>
+                  <th>City</th>
                   <th>Preferred Routes</th>
                   <th>Availability</th>
+                  <th>Additional Details</th>
                   <th>Verification Status</th>
+                  <th>Created At</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="partnersTableBody"></tbody>
@@ -340,7 +510,57 @@
           <div id="alertsList" class="alerts-list"></div>
         </div>
 
-        <!-- Tab 4: Google Sheets Setup & Approvals -->
+        <!-- Tab 4: Agent Voice AI Assistant -->
+        <div class="tab-content" id="tab-agent" role="tabpanel">
+          <div class="sheet-toolbar">
+            <div>
+              <h3>Agent Voice &amp; Text Assistant</h3>
+              <p class="subtext">Permission-protected queries for leads, follow-ups, fleet partners, alerts, and company info (English / தமிழ்)</p>
+            </div>
+            <div class="toolbar-actions">
+              <span id="agentAuthBadge" class="badge badge-local">Not Signed In</span>
+              <button id="agentAuthBtn" class="btn btn-primary" type="button">Staff Sign In</button>
+              <button id="agentSignOutBtn" class="btn btn-outline" type="button" hidden>Sign Out</button>
+            </div>
+          </div>
+
+          <div class="agent-workspace">
+            <div class="agent-chips">
+              <button class="chip agent-chip" type="button" data-query="Show today's new enquiries">New Enquiries</button>
+              <button class="chip agent-chip" type="button" data-query="Show pending follow-ups">Pending Follow-ups</button>
+              <button class="chip agent-chip" type="button" data-query="List unresolved management alerts">Unresolved Alerts</button>
+              <button class="chip agent-chip" type="button" data-query="Summarize fleet partner registrations">Fleet Partners</button>
+              <button class="chip agent-chip" type="button" data-query="இன்றைய புதிய விசாரணைகள்">தமிழ் சுருக்கம்</button>
+            </div>
+
+            <form id="agentQueryForm" class="agent-query-bar">
+              <button id="agentMicBtn" class="btn btn-outline" type="button" title="Speak agent question (editable before sending)">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                </svg>
+                <span id="agentMicLabel">Voice</span>
+              </button>
+              <input id="agentQueryInput" type="text" placeholder="Ask about a Lead ID (DH-...), pending follow-ups, alerts, or fleet partners..." required />
+              <button class="btn btn-primary" type="submit">Ask Agent AI</button>
+            </form>
+
+            <div id="agentResponseCard" class="agent-response-card">
+              <div class="agent-response-header">
+                <strong>Agent Assistant Response</strong>
+                <div class="toolbar-actions">
+                  <button id="agentSpeakBtn" class="btn btn-outline" type="button" disabled>Speak Answer</button>
+                  <button id="agentStopSpeakBtn" class="btn btn-outline" type="button" disabled>Stop</button>
+                </div>
+              </div>
+              <div id="agentResponseBody" class="agent-response-body">
+                Sign in via the Staff Portal to ask voice or text questions about customer leads, follow-ups, fleet partners, and alerts.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 5: Google Sheets Setup & Approvals -->
         <div class="tab-content" id="tab-setup" role="tabpanel">
           <div class="setup-grid">
             <div class="card">
@@ -388,6 +608,23 @@
     </section>
   </main>
 
+  <!-- Lead Details & Internal Notes Modal -->
+  <div id="leadDetailsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leadDetailsTitle" hidden>
+    <div class="modal-card modal-card-wide glass-surface">
+      <button id="closeLeadDetailsBtn" class="modal-close" type="button" aria-label="Close lead details">&times;</button>
+      <h2 id="leadDetailsTitle">Enquiry Details</h2>
+      <div id="leadDetailsGrid" class="details-grid"></div>
+      <div class="notes-section">
+        <h3>Internal Staff Notes</h3>
+        <form id="leadNoteForm" class="note-form">
+          <input id="leadNoteInput" type="text" placeholder="Add internal follow-up note..." required />
+          <button class="btn btn-primary" type="submit">Add Note</button>
+        </form>
+        <div id="leadNotesList" class="notes-list"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Staff Login Modal (Official Logo #5) -->
   <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle" hidden>
     <div class="modal-card glass-surface">
@@ -413,11 +650,13 @@
         <button class="btn btn-primary btn-full" type="submit">Sign In to Console</button>
       </form>
       <div id="loginNotice" class="login-notice" role="status">
-        Authentication &amp; role-based access control will be activated in <strong>Phase 11</strong>. The console remains accessible in prototype mode for review.
+        Sign in with a valid staff passcode to unlock role-based <strong>Agent Voice AI</strong> queries. Customer contact numbers are masked for <code>viewer</code> roles and visible to <code>staff</code> / <code>admin</code>.
       </div>
     </div>
   </div>
 
+  <script src="/avatar.js"></script>
+  <script src="/voice.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
