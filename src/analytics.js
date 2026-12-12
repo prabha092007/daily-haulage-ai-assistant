@@ -49,7 +49,7 @@ function computeAnalytics(db, filters = {}) {
     ['Approved', 'Sample Verified'].includes(p['Verification Status'])
   ).length;
   const pendingFleetPartners = partners.filter((p) =>
-    String(p['Verification Status']).startsWith('Pending')
+    String(p['Verification Status']).startsWith('Pending') || p['Verification Status'] === 'Under Review'
   ).length;
   const rejectedFleetPartners = partners.filter((p) => p['Verification Status'] === 'Rejected').length;
 

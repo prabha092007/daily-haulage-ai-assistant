@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const { LeadDatabase, CUSTOMER_LEAD_COLUMNS, FLEET_PARTNER_COLUMNS } = require('../src/db');
 const { ChatbotEngine } = require('../src/chatbot');
+const { computeAnalytics } = require('../src/analytics');
 const { createServer } = require('../server');
 
 function createTestContext(options = {}) {
@@ -954,6 +955,154 @@ test('17. Phase 6 Tanglish enquiry flow (route pre-fill + Sari confirmation) and
     assert.equal(res.mode, 'completed');
     assert.equal(res.savedPartner['City'], 'Tiruppur');
     assert.equal(db.getFleetPartners().length, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('18. Phase 7 validates fleet partner transitions, preserves legacy statuses, and masks viewer registration details', async () => {
+  const { Readable } = require('node:stream');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-phase7-'));
+  const db = new LeadDatabase({ dataDir: tmpDir, appsScriptUrl: '', managementWebhookUrl: '' });
+  const makePartner = (id, status) => ({
+    'Fleet Partner ID': id,
+    'Partner Name': id,
+    'Mobile Number': '9876543210',
+    'Email Address': 'partner@example.test',
+    'Company Name': 'Test Fleet',
+    'Vehicle Type': '20 ft container',
+    'Number of Vehicles': '1',
+    'Vehicle Registration Details': `TN-00-${id.slice(-2)}-1234`,
+    City: 'Chennai',
+    'Preferred Routes': 'Chennai - Madurai',
+    Availability: 'Weekdays',
+    'Additional Details': 'Test record',
+    'Verification Status': status
+  });
+  const records = [
+    makePartner('FP-PENDING-01', 'Pending Verification (Test)'),
+    makePartner('FP-PENDING-02', 'Pending Verification (Test)'),
+    makePartner('FP-PENDING-03', 'Pending Verification (Test)'),
+    makePartner('FP-PENDING-04', 'Pending Verification (Test)'),
+    makePartner('FP-REVIEW-01', 'Under Review'),
+    makePartner('FP-REVIEW-02', 'Under Review'),
+    makePartner('FP-REVIEW-03', 'Under Review'),
+    makePartner('FP-APPROVED-01', 'Approved'),
+    makePartner('FP-APPROVED-02', 'Approved'),
+    makePartner('FP-REJECTED-01', 'Rejected'),
+    makePartner('FP-REJECTED-02', 'Rejected'),
+    makePartner('FP-LEGACY-PENDING', 'Pending Verification (Sample)'),
+    makePartner('FP-LEGACY-VERIFIED', 'Sample Verified'),
+    makePartner('FP-LEGACY-APPROVE', 'Pending Verification (Sample)'),
+    makePartner('FP-LEGACY-REJECT', 'Sample Verified')
+  ];
+  fs.writeFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), `${JSON.stringify(records, null, 2)}\n`, 'utf8');
+
+  const { handler, auth } = createServer({ db });
+  function invoke(method, url, bodyObj = null, extraHeaders = {}) {
+    return new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : '';
+      const req = Readable.from(payload ? [payload] : []);
+      req.method = method;
+      req.url = url;
+      req.headers = { host: 'localhost:3000', ...extraHeaders };
+      const chunks = [];
+      let statusCode = 200;
+      const res = {
+        writeHead(code) {
+          statusCode = code;
+        },
+        end(data) {
+          if (data) chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(String(data)));
+          resolve({ statusCode, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      };
+      Promise.resolve(handler(req, res)).catch(reject);
+    });
+  }
+
+  try {
+    const rawBeforeRead = fs.readFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), 'utf8');
+    const partnersRead = await invoke('GET', '/api/partners');
+    assert.equal(partnersRead.statusCode, 401);
+    assert.equal((await invoke('PATCH', '/api/partners/FP-PENDING-01', { verificationStatus: 'Under Review' })).statusCode, 401);
+    assert.equal(fs.readFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), 'utf8'), rawBeforeRead);
+
+    const viewerToken = auth.login('viewer@dh.example', 'DH-Viewer-Test').token;
+    const staffToken = auth.login('staff@dh.example', 'DH-Staff-Test').token;
+    const adminToken = auth.login('admin@dh.example', 'DH-Admin-Test').token;
+    const viewerHeaders = { authorization: `Bearer ${viewerToken}` };
+    const staffHeaders = { authorization: `Bearer ${staffToken}` };
+    const adminHeaders = { authorization: `Bearer ${adminToken}` };
+
+    const viewerList = await invoke('GET', '/api/partners', null, viewerHeaders);
+    assert.equal(viewerList.statusCode, 200);
+    const viewerPartner = JSON.parse(viewerList.body).partners.find((p) => p['Fleet Partner ID'] === 'FP-PENDING-01');
+    assert.equal(viewerPartner['Mobile Number'], '******3210');
+    assert.equal(viewerPartner['Email Address'], '***@***');
+    assert.equal(viewerPartner['Vehicle Registration Details'], '******');
+    assert.equal((await invoke('GET', '/api/partners?q=TN-00-01-1234', null, viewerHeaders)).body.includes('FP-PENDING-01'), false);
+
+    const staffList = await invoke('GET', '/api/partners', null, staffHeaders);
+    const adminList = await invoke('GET', '/api/partners', null, adminHeaders);
+    assert.equal(JSON.parse(staffList.body).partners[0]['Vehicle Registration Details'].startsWith('TN-00-'), true);
+    assert.equal(JSON.parse(adminList.body).partners[0]['Vehicle Registration Details'].startsWith('TN-00-'), true);
+
+    const viewerCsv = await invoke('GET', '/api/export/fleet_partner', null, viewerHeaders);
+    const staffCsv = await invoke('GET', '/api/export/fleet_partner', null, staffHeaders);
+    const adminCsv = await invoke('GET', '/api/export/fleet_partner', null, adminHeaders);
+    assert.equal(viewerCsv.statusCode, 200);
+    assert.equal(viewerCsv.body.includes('TN-00-01-1234'), false);
+    assert.equal(viewerCsv.body.includes('9876543210'), false);
+    assert.equal(viewerCsv.body.includes('partner@example.test'), false);
+    assert.equal(viewerCsv.body.includes('******3210'), true);
+    assert.equal(viewerCsv.body.includes('***@***'), true);
+    assert.equal(staffCsv.body.includes('TN-00-01-1234'), true);
+    assert.equal(adminCsv.body.includes('TN-00-01-1234'), true);
+
+    const patch = async (id, verificationStatus, headers = adminHeaders) =>
+      invoke('PATCH', `/api/partners/${id}`, { verificationStatus }, headers);
+    assert.equal((await patch('FP-PENDING-01', 'Under Review')).statusCode, 200);
+    assert.equal((await patch('FP-PENDING-01', 'Under Review')).statusCode, 200);
+    assert.equal((await patch('FP-REVIEW-01', 'Approved')).statusCode, 200);
+    assert.equal((await patch('FP-REVIEW-02', 'Rejected')).statusCode, 200);
+    assert.equal((await patch('FP-REVIEW-03', 'Pending Verification (Test)')).statusCode, 200);
+    assert.equal((await patch('FP-PENDING-02', 'Approved')).statusCode, 200);
+    assert.equal((await patch('FP-PENDING-03', 'Rejected')).statusCode, 200);
+    assert.equal((await patch('FP-APPROVED-01', 'Pending Verification (Test)')).statusCode, 200);
+    assert.equal((await patch('FP-REJECTED-01', 'Pending Verification (Test)')).statusCode, 200);
+    assert.equal((await patch('FP-LEGACY-PENDING', 'Under Review', staffHeaders)).statusCode, 200);
+    assert.equal((await patch('FP-LEGACY-APPROVE', 'Approved', staffHeaders)).statusCode, 200);
+    assert.equal((await patch('FP-LEGACY-REJECT', 'Rejected', staffHeaders)).statusCode, 200);
+
+    assert.equal((await patch('FP-PENDING-04', 'Under Review')).statusCode, 200);
+    assert.equal((await patch('FP-PENDING-04', 'Rejected')).statusCode, 200);
+    assert.equal((await patch('FP-APPROVED-02', 'Rejected')).statusCode, 400);
+    assert.equal((await patch('FP-REJECTED-02', 'Approved')).statusCode, 400);
+    assert.equal((await patch('FP-PENDING-04', 'Not a status')).statusCode, 400);
+    assert.equal((await patch('FP-PENDING-01', 'Approved', viewerHeaders)).statusCode, 403);
+
+    const reviewFilter = await invoke('GET', '/api/partners?status=Under%20Review', null, adminHeaders);
+    assert.equal(JSON.parse(reviewFilter.body).partners.some((p) => p['Fleet Partner ID'] === 'FP-LEGACY-PENDING'), true);
+    const legacyFilter = await invoke('GET', '/api/partners?status=Sample%20Verified', null, adminHeaders);
+    assert.equal(JSON.parse(legacyFilter.body).partners.some((p) => p['Fleet Partner ID'] === 'FP-LEGACY-VERIFIED'), true);
+    assert.equal((await patch('FP-LEGACY-VERIFIED', 'Pending Verification (Test)')).statusCode, 200);
+    const afterUpdates = JSON.parse(fs.readFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), 'utf8'));
+    assert.equal(afterUpdates.find((p) => p['Fleet Partner ID'] === 'FP-LEGACY-PENDING')['Verification Status'], 'Under Review');
+    assert.equal(afterUpdates.find((p) => p['Fleet Partner ID'] === 'FP-LEGACY-VERIFIED')['Verification Status'], 'Pending Verification (Test)');
+    assert.equal(afterUpdates.find((p) => p['Fleet Partner ID'] === 'FP-APPROVED-02')['Verification Status'], 'Approved');
+    assert.ok(db.getAuditLogs(50).some((entry) => entry.action === 'partner_status_updated' && entry.actor === 'admin@dh.example'));
+
+    const statusCounts = computeAnalytics(db).summary;
+    const expectedPending = db.getFleetPartners().filter((p) =>
+      String(p['Verification Status']).startsWith('Pending') || p['Verification Status'] === 'Under Review'
+    ).length;
+    assert.equal(statusCounts.pendingFleetPartners, expectedPending);
+
+    const uiHtml = (await invoke('GET', '/')).body;
+    assert.match(uiHtml, /<option value="Under Review">Under Review<\/option>/);
+    assert.match(uiHtml, /<option value="Pending Verification \(Sample\)">/);
+    assert.match(uiHtml, /<option value="Sample Verified">/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

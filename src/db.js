@@ -41,6 +41,31 @@ const FLEET_PARTNER_COLUMNS = [
   'Created At'
 ];
 
+const PARTNER_VERIFICATION_STATUSES = [
+  'Pending Verification (Test)',
+  'Under Review',
+  'Approved',
+  'Rejected'
+];
+
+const PARTNER_STATUS_TRANSITIONS = {
+  'Pending Verification (Test)': ['Under Review', 'Approved', 'Rejected'],
+  'Under Review': ['Pending Verification (Test)', 'Approved', 'Rejected'],
+  Approved: ['Pending Verification (Test)'],
+  Rejected: ['Pending Verification (Test)']
+};
+
+function isAllowedPartnerStatusTransition(currentStatus, nextStatus) {
+  if (!PARTNER_VERIFICATION_STATUSES.includes(nextStatus)) return false;
+  if (currentStatus === nextStatus) return true;
+
+  const allowedNextStatuses = PARTNER_STATUS_TRANSITIONS[currentStatus];
+  if (allowedNextStatuses) return allowedNextStatuses.includes(nextStatus);
+
+  // Preserve explicit status updates for records carrying legacy status labels.
+  return true;
+}
+
 class LeadDatabase {
   constructor(options = {}) {
     this.dataDir = options.dataDir || path.join(__dirname, '..', 'data');
@@ -524,10 +549,14 @@ class LeadDatabase {
     const idx = rawPartners.findIndex((p, i) => this._normalizePartnerRecord(p, i)['Fleet Partner ID'] === partnerId);
     if (idx === -1) return null;
 
-    const allowed = ['Pending Verification (Test)', 'Approved', 'Rejected'];
-    if (!allowed.includes(verificationStatus)) {
+    if (!PARTNER_VERIFICATION_STATUSES.includes(verificationStatus)) {
       throw new Error(`Invalid verification status: ${verificationStatus}`);
     }
+    const currentStatus = this._normalizePartnerRecord(rawPartners[idx], idx)['Verification Status'];
+    if (!isAllowedPartnerStatusTransition(currentStatus, verificationStatus)) {
+      throw new Error(`Invalid partner status transition: ${currentStatus} -> ${verificationStatus}`);
+    }
+
     rawPartners[idx]['Fleet Partner ID'] = this._normalizePartnerRecord(rawPartners[idx], idx)['Fleet Partner ID'];
     rawPartners[idx]['Verification Status'] = verificationStatus;
     this._writeJson(this.partnersFile, rawPartners);
@@ -728,6 +757,9 @@ class LeadDatabase {
       if (copy['Email Address'] && copy['Email Address'] !== 'Not Provided') {
         copy['Email Address'] = '***@***';
       }
+      if (isPartner && copy['Vehicle Registration Details']) {
+        copy['Vehicle Registration Details'] = '******';
+      }
       return copy;
     };
 
@@ -817,5 +849,7 @@ class LeadDatabase {
 module.exports = {
   LeadDatabase,
   CUSTOMER_LEAD_COLUMNS,
-  FLEET_PARTNER_COLUMNS
+  FLEET_PARTNER_COLUMNS,
+  PARTNER_VERIFICATION_STATUSES,
+  isAllowedPartnerStatusTransition
 };

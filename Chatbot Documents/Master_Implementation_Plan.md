@@ -25,8 +25,9 @@
 | **Phase 3** | Lightweight 3D-style AI Chatbot Avatar (`public/avatar.js`) with 24-bar circular SVG waveform and `IDLE` / `LISTENING` / `PROCESSING` / `SPEAKING` / `ERROR` states | **Completed** |
 | **Phase 4** | Bilingual AI Engine (`en-IN`, `ta-IN`, Tamil script, Tanglish), `Auto`/`English`/`தமிழ்` selector, persistent conversation history (`data/conversations.json` + `localStorage`), secure backend `LlmService` + rule-based fallback | **Completed** |
 | **Phase 5** | Customer & Agent Voice Assistant (`public/voice.js`, `src/tts.js`, `src/agent.js`, `src/auth.js`), editable transcript safety bar, Neural TTS + browser fallback badge, voice/speed/pause/resume/stop/mute, permission-protected Agent Voice AI | **Completed** |
-| **Phase 6 (Current)** | Complete 12-step Customer Enquiry & 11-step Fleet Partner Registration (EN/TA/Tanglish), natural route extraction, weight unit conversion + capacity flag, duplicate prevention, role-protected Admin APIs & Dashboard (search/filter/notes/partner approval/CSV) | **Completed** |
-| **Phase 7–8** | Fleet Partner Verification Extensions & Full Admin Dashboard (KPIs, pagination, staff assignment UI, sorting) | Pending approval |
+| **Phase 6** | Complete 12-step Customer Enquiry & 11-step Fleet Partner Registration (EN/TA/Tanglish), natural route extraction, weight unit conversion + capacity flag, duplicate prevention, role-protected Admin APIs & Dashboard (search/filter/notes/partner approval/CSV) | **Completed** |
+| **Phase 7** | Fleet Partner Verification: `Under Review` status, validated status transitions, legacy status/record compatibility, and viewer masking of vehicle registration details | **Completed** |
+| **Phase 8** | Advanced Admin Dashboard: expanded KPIs, UI pagination, staff assignment UI, and sorting | **Not started** |
 | **Phase 9 & 13** | Agent AI Assistant enhancements & Analytics/Charts Dashboard | Pending approval |
 | **Phase 10, 11 & 12** | Expanded Knowledge Base, Normalized DB + Backup + Full User Management + Audit Logs, Reliable Google Sheets Sync with Retry & Health Check | Pending approval |
 | **Phase 14 & 15** | Internal Notifications (read/unread) + Final QA & E2E Hardware Verification | Pending approval |
@@ -47,7 +48,7 @@
    - Duplicate prevention on both `saveCustomerLead` (normalized mobile + pickup + delivery + required date for non-closed leads) and `saveFleetPartner` (normalized mobile + vehicle registration).
 4. **Admin APIs & Dashboard Security (`server.js`, `public/index.html`, `public/styles.css`, `public/app.js`):**
    - Added bearer token authorization (`401` unauthenticated, `403` for `viewer` writes) across `/api/leads`, `/api/leads/:id`, `/api/leads/:id/notes`, `/api/partners`, `/api/partners/:id`, `/api/alerts`, `/api/alerts/:id/resolve`, `/api/sessions`, `POST /api/integrations`, and `/api/export/:sheetType`.
-   - Masks customer/partner mobile numbers and emails (and omits `Internal Notes`) for `viewer` roles across JSON & CSV exports.
+   - Masks customer/partner mobile numbers and emails (and omits lead `Internal Notes`) for `viewer` roles across JSON & CSV exports.
    - Upgraded Admin UI with Staff Auth Gate (`#adminAuthGate`), search & filter bars, status dropdown (`New`, `Contacted`, `Follow-up`, `Qualified`, `Converted`, `Closed`), Lead Details & Internal Notes modal (`#leadDetailsModal`), Fleet Partner Approve/Reject actions, and authenticated CSV blob downloads.
 
 ### 3.2 Files Created & Modified in Phase 6
@@ -59,16 +60,19 @@
 - `PATCH /api/leads/:id` — `staff` / `admin` required (status, assigned staff, follow-up date, remarks)
 - `POST /api/leads/:id/notes` — `staff` / `admin` required (adds timestamped internal staff note)
 - `GET /api/partners?q=&status=` — Auth required (`viewer` sees masked PII)
-- `PATCH /api/partners/:id` — `staff` / `admin` required (Approve / Reject / Pending)
+- `PATCH /api/partners/:id` — `staff` / `admin` required (Under Review, Approve, Reject, or reset to Pending; backend validates transitions)
 - `GET /api/alerts`, `POST /api/alerts/:id/resolve`, `GET /api/sessions`, `POST /api/integrations`, `GET /api/export/:sheetType` — Protected by auth & role permissions
 
 ### 3.4 Test Results
-- Automated suite (`npm test` -> `node --test tests/chatbot.test.js`): **17 / 17 passing** (`0` failed, `0` skipped) covering all Phase 1–6 workflows, validations, bilingual route extraction, duplicate prevention, legacy record preservation, role authorization, internal notes, partner approval, and CSV export.
-- Syntax validation (`node --check`) passed on all 12 JavaScript files.
+- The Phase 1–6 baseline was **17 / 17 passing** before Phase 7 changes.
+- Current automated suite (`npm test` -> `node --test tests/chatbot.test.js`): **18 / 18 passing** (`0` failed, `0` skipped), including Phase 7 status transitions, legacy status handling, role authorization, viewer privacy, and Phase 1–6 regression coverage.
+- JavaScript syntax validation passed on all 14 JavaScript files.
 
 ### 3.5 Remaining Limitations
-- Google Sheets (`GOOGLE_APPS_SCRIPT_URL`), LLM (`OPENAI_API_KEY`/`GEMINI_API_KEY`), and Neural TTS (`TTS_PROVIDER`) remain unconfigured in `.env`; the app runs in Local Test DB Mode with rule-based + browser voice fallbacks.
-- Auth tokens are currently stored in-memory (`AuthSessionStore` in `src/auth.js`), so signing in again is required after a server restart (full persistent user database & audit logs planned for Phase 11).
+- Google Sheets (`GOOGLE_APPS_SCRIPT_URL`), LLM (`OPENAI_API_KEY`/`GEMINI_API_KEY`), and Neural TTS (`TTS_PROVIDER`) remain unconfigured; tests and Phase 7 verification use local temporary data only.
+- Fleet partner review is an operational status workflow over already-submitted fields. It does not verify ownership or identity and does not collect documents or additional personal information.
+- Existing legacy statuses are preserved and remain visible/filterable; they are not automatically remapped to current statuses.
+- Authentication still uses shared role passcodes (including test defaults unless overridden); full user management remains future work.
 - Physical microphone/speaker and visual desktop/tablet/mobile browser verification must be tested manually.
 
 ### 3.6 Manual Testing Instructions
@@ -81,3 +85,35 @@
 4. **Admin Security & Dashboard:**
    - Confirm Admin Console shows **Staff Authorization Required** before login.
    - Sign in with `DH-Viewer-Test` (verify masked mobile/email and read-only controls), then sign out and sign in with `DH-Admin-Test` (verify search/filters, status updates, **Details** + Internal Notes modal, Fleet Partner **Approve/Reject**, and **Export CSV**).
+
+## 4. Phase 7 Fleet Partner Verification
+
+### 4.1 Workflow and Status Transitions
+- New registrations continue to start at `Pending Verification (Test)`.
+- `Pending Verification (Test)` may move to `Under Review`, `Approved`, or `Rejected`. Direct pending-to-approval and pending-to-rejection are retained.
+- `Under Review` may move to `Approved`, `Rejected`, or reset to `Pending Verification (Test)`.
+- `Approved` and `Rejected` may reset to `Pending Verification (Test)`; direct Approved-to-Rejected and Rejected-to-Approved transitions are rejected.
+- Repeating the current supported status is accepted.
+- Existing records with legacy labels (including `Pending Verification (Sample)` and `Sample Verified`) are not rewritten. An explicit staff/admin status update may move a legacy record to a supported current status.
+
+### 4.2 Role Permissions and Privacy
+- Admin and staff retain their existing ability to view full partner data and update verification status.
+- Viewer users remain read-only. Backend JSON partner responses and fleet-partner CSV exports mask mobile number, email, and vehicle registration details.
+- Viewer partner search does not match against raw vehicle registration details.
+- Unauthenticated partner reads/writes return `401`; viewer status updates return `403`.
+
+### 4.3 API and Database Changes
+- Existing `GET /api/partners?q=&status=` supports filtering by `Under Review`; legacy labels remain available as filter values.
+- Existing `PATCH /api/partners/:id` remains the status update endpoint. It validates both the supported target status and the transition from the record's current status.
+- No new persistent fields or migration were introduced. The existing `Verification Status` field is used; existing records and exports retain their prior schema.
+- `Under Review` is included in pending fleet partner analytics. Existing status-change audit and approval/rejection alert behavior remains in place.
+
+### 4.4 Verification and Test Results
+- Added an automated API test covering all approved transitions, direct pending decisions, reset behavior, invalid transitions, legacy statuses, viewer/staff/admin permissions, JSON/CSV masking, registration-search privacy, and the `Under Review` filter.
+- Current result: **18 / 18 automated tests passing**. Test data uses temporary directories; no live service or project records are used by the new test.
+
+### 4.5 Known Limitations and Phase Boundary
+- This workflow tracks internal review only; it is not legal/identity verification and does not validate ownership.
+- Phase 7 does not collect identity documents, upload files, or request additional personal information.
+- Phase 7 does not connect Google Sheets, webhooks, or other live services.
+- Phase 8 advanced dashboard work (expanded KPIs, UI pagination, staff assignment UI, and sorting) has **not started**.

@@ -572,20 +572,37 @@ function renderPartners(partners) {
 
     const actionTd = document.createElement('td');
     if (canWrite) {
-      const approveBtn = document.createElement('button');
-      approveBtn.type = 'button';
-      approveBtn.className = 'btn btn-outline btn-mini';
-      approveBtn.textContent = 'Approve';
-      approveBtn.addEventListener('click', () => updatePartnerVerification(row['Fleet Partner ID'], 'Approved'));
+      const status = String(row['Verification Status'] || '');
+      const isLegacyStatus = ![
+        'Pending Verification (Test)',
+        'Under Review',
+        'Approved',
+        'Rejected'
+      ].includes(status);
+      const addStatusAction = (label, nextStatus) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline btn-mini';
+        button.textContent = label;
+        button.style.marginLeft = actionTd.childElementCount ? '4px' : '0';
+        button.addEventListener('click', () => updatePartnerVerification(row['Fleet Partner ID'], nextStatus));
+        actionTd.appendChild(button);
+      };
 
-      const rejectBtn = document.createElement('button');
-      rejectBtn.type = 'button';
-      rejectBtn.className = 'btn btn-outline btn-mini';
-      rejectBtn.textContent = 'Reject';
-      rejectBtn.style.marginLeft = '4px';
-      rejectBtn.addEventListener('click', () => updatePartnerVerification(row['Fleet Partner ID'], 'Rejected'));
-
-      actionTd.append(approveBtn, rejectBtn);
+      if (status === 'Pending Verification (Test)' || isLegacyStatus) {
+        addStatusAction('Start Review', 'Under Review');
+      }
+      if (
+        status === 'Pending Verification (Test)' ||
+        status === 'Under Review' ||
+        isLegacyStatus
+      ) {
+        addStatusAction('Approve', 'Approved');
+        addStatusAction('Reject', 'Rejected');
+      }
+      if (status !== 'Pending Verification (Test)') {
+        addStatusAction('Reset to Pending', 'Pending Verification (Test)');
+      }
     } else {
       actionTd.textContent = 'View Only';
     }

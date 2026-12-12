@@ -224,6 +224,9 @@ function createServer(options = {}) {
         if (copy['Email Address'] && copy['Email Address'] !== 'Not Provided') {
           copy['Email Address'] = '***@***';
         }
+        if (copy['Vehicle Registration Details']) {
+          copy['Vehicle Registration Details'] = '******';
+        }
         return copy;
       };
 
@@ -320,10 +323,17 @@ function createServer(options = {}) {
         const sortDir = (url.searchParams.get('sortDir') || 'desc').trim().toLowerCase() === 'asc' ? 1 : -1;
         let partners = db.getFleetPartners();
         if (q) {
-          partners = partners.filter((p) =>
-            [p['Fleet Partner ID'], p['Partner Name'], p['Mobile Number'], p['City'], p['Vehicle Type'], p['Vehicle Registration Details']]
-              .some((v) => String(v || '').toLowerCase().includes(q))
-          );
+          partners = partners.filter((p) => {
+            const searchableFields = [
+              p['Fleet Partner ID'],
+              p['Partner Name'],
+              p['Mobile Number'],
+              p['City'],
+              p['Vehicle Type']
+            ];
+            if (user.role !== 'viewer') searchableFields.push(p['Vehicle Registration Details']);
+            return searchableFields.some((value) => String(value || '').toLowerCase().includes(q));
+          });
         }
         if (statusFilter) {
           partners = partners.filter((p) => p['Verification Status'] === statusFilter);
