@@ -48,22 +48,48 @@ class LeadDatabase {
     this.partnersFile = path.join(this.dataDir, 'fleet_partner_enquiries.json');
     this.alertsFile = path.join(this.dataDir, 'management_alerts.json');
     this.conversationsFile = path.join(this.dataDir, 'conversations.json');
+    this.syncQueueFile = path.join(this.dataDir, 'sync_queue.json');
+    this.auditLogsFile = path.join(this.dataDir, 'audit_logs.json');
+    this.integrationFile = path.join(this.dataDir, 'integration_settings.json');
     this.appsScriptUrl = options.appsScriptUrl ?? process.env.GOOGLE_APPS_SCRIPT_URL ?? '';
     this.appsScriptSecret = options.appsScriptSecret ?? process.env.APPS_SCRIPT_SECRET ?? '';
     this.managementWebhookUrl = options.managementWebhookUrl ?? process.env.MANAGEMENT_WEBHOOK_URL ?? '';
     this.fetchImpl = options.fetchImpl || globalThis.fetch;
 
     this._ensureDataFiles();
+    this._loadPersistedIntegration();
   }
 
   _ensureDataFiles() {
     if (!fs.existsSync(this.dataDir)) {
       fs.mkdirSync(this.dataDir, { recursive: true });
     }
-    for (const file of [this.leadsFile, this.partnersFile, this.alertsFile, this.conversationsFile]) {
+    for (const file of [
+      this.leadsFile,
+      this.partnersFile,
+      this.alertsFile,
+      this.conversationsFile,
+      this.syncQueueFile,
+      this.auditLogsFile
+    ]) {
       if (!fs.existsSync(file)) {
         fs.writeFileSync(file, '[]\n', 'utf8');
       }
+    }
+  }
+
+  _loadPersistedIntegration() {
+    if (!fs.existsSync(this.integrationFile)) return;
+    try {
+      const cfg = JSON.parse(fs.readFileSync(this.integrationFile, 'utf8'));
+      if (!this.appsScriptUrl && typeof cfg.appsScriptUrl === 'string') {
+        this.appsScriptUrl = cfg.appsScriptUrl;
+      }
+      if (!this.managementWebhookUrl && typeof cfg.managementWebhookUrl === 'string') {
+        this.managementWebhookUrl = cfg.managementWebhookUrl;
+      }
+    } catch {
+      // ignore corrupted file
     }
   }
 
@@ -102,6 +128,7 @@ class LeadDatabase {
       'Assigned Staff': row['Assigned Staff'] || 'Pending Assignment',
       'Follow-up Date': row['Follow-up Date'] || '',
       'Created At': row['Created At'] || (row['Enquiry Date'] ? `${row['Enquiry Date']}T00:00:00.000Z` : ''),
+      'Sync Status': row['Sync Status'] || 'Local Only',
       'Capacity Review Required': Boolean(row['Capacity Review Required']),
       'Internal Notes': Array.isArray(row['Internal Notes']) ? row['Internal Notes'] : []
     };
@@ -122,7 +149,15 @@ class LeadDatabase {
       'Availability': row['Availability'] || '',
       'Additional Details': row['Additional Details'] || 'None',
       'Verification Status': row['Verification Status'] || 'Pending Verification (Test)',
-      'Created At': row['Created At'] || ''
+      'Created At': row['Created At'] || '',
+      'Sync Status': row['Sync Status'] || 'Local Only'
+    };
+  }
+
+  _normalizeAlert(alert) {
+    return {
+      ...alert,
+      read: Boolean(alert.read)
     };
   }
 
@@ -135,7 +170,33 @@ class LeadDatabase {
   }
 
   getManagementAlerts() {
-    return this._readJson(this.alertsFile);
+    return this._readJson(this.alertsFile).map((a) => this._normalizeAlert(a));
+  }
+
+  getSyncQueue() {
+    return this._readJson(this.syncQueueFile);
+  }
+
+  getAuditLogs(limit = 50) {
+    const logs = this._readJson(this.auditLogsFile);
+    return logs.slice(0, Math.max(1, limit));
+  }
+
+  recordAudit({ actor = 'system', role = 'system', action, targetId = '', summary = '' }) {
+    const logs = this._readJson(this.auditLogsFile);
+    const entry = {
+      id: `AUD-${Date.now()}-${logs.length + 1}`,
+      timestamp: new Date().toISOString(),
+      actor: String(actor),
+      role: String(role),
+      action: String(action),
+      targetId: String(targetId),
+      summary: String(summary)
+    };
+    logs.unshift(entry);
+    if (logs.length > 500) logs.length = 500;
+    this._writeJson(this.auditLogsFile, logs);
+    return entry;
   }
 
   getConversations() {
@@ -285,6 +346,7 @@ class LeadDatabase {
       'Assigned Staff': input['Assigned Staff'] || 'Pending Assignment',
       'Follow-up Date': followUpDate,
       'Created At': now.toISOString(),
+      'Sync Status': this.appsScriptUrl ? 'Pending Sync' : 'Local Only',
       'Capacity Review Required': Boolean(input['Capacity Review Required']),
       'Internal Notes': []
     };
@@ -293,6 +355,9 @@ class LeadDatabase {
     this._writeJson(this.leadsFile, rawLeads);
 
     const syncResult = await this._syncToGoogleSheets('customer_lead', record);
+    this._setRecordSyncStatus(this.leadsFile, 'Lead ID', leadId, syncResult);
+    record['Sync Status'] = syncResult.synced ? 'Synced' : (syncResult.mode === 'google-sheets-error' ? 'Pending Retry' : 'Local Only');
+    this.recordAudit({ actor: 'chatbot', role: 'system', action: 'lead_created', targetId: leadId, summary: `Lead created for ${record['Customer Name']} (${record['Pickup Location']} -> ${record['Delivery Location']})` });
 
     return { duplicate: false, record, syncResult };
   }
@@ -349,20 +414,24 @@ class LeadDatabase {
       'Availability': String(input['Availability'] || '').trim(),
       'Additional Details': String(input['Additional Details'] || 'None').trim(),
       'Verification Status': input['Verification Status'] || 'Pending Verification (Test)',
-      'Created At': now.toISOString()
+      'Created At': now.toISOString(),
+      'Sync Status': this.appsScriptUrl ? 'Pending Sync' : 'Local Only'
     };
 
     rawPartners.push(record);
     this._writeJson(this.partnersFile, rawPartners);
 
     const syncResult = await this._syncToGoogleSheets('fleet_partner', record);
+    this._setRecordSyncStatus(this.partnersFile, 'Fleet Partner ID', partnerId, syncResult);
+    record['Sync Status'] = syncResult.synced ? 'Synced' : (syncResult.mode === 'google-sheets-error' ? 'Pending Retry' : 'Local Only');
+    this.recordAudit({ actor: 'chatbot', role: 'system', action: 'partner_registered', targetId: partnerId, summary: `Fleet partner registered: ${record['Partner Name']} (${record['City']})` });
 
     return { duplicate: false, record, syncResult };
   }
 
-  async createManagementAlert({ type, summary, severity = 'normal', leadId = '', conversationId = '', details = null }) {
+  async createManagementAlert({ type, summary, severity = 'normal', leadId = '', conversationId = '', details = null, skipSheetSync = false }) {
     const now = new Date();
-    const alerts = this.getManagementAlerts();
+    const alerts = this._readJson(this.alertsFile);
     const dateStamp = this.formatDateISO(now).replaceAll('-', '');
     const id = `ALT-${dateStamp}-${String(alerts.length + 1).padStart(3, '0')}`;
     const alert = {
@@ -374,13 +443,16 @@ class LeadDatabase {
       leadId,
       conversationId,
       details,
-      status: 'Open'
+      status: 'Open',
+      read: false
     };
 
     alerts.unshift(alert);
     this._writeJson(this.alertsFile, alerts);
 
-    await this._syncToGoogleSheets('management_alert', alert);
+    if (!skipSheetSync) {
+      await this._syncToGoogleSheets('management_alert', alert);
+    }
     await this._postWebhook(this.managementWebhookUrl, alert);
 
     return alert;
@@ -391,10 +463,14 @@ class LeadDatabase {
     const idx = rawLeads.findIndex((r) => r['Lead ID'] === leadId);
     if (idx === -1) return null;
 
+    let statusChangedTo = null;
     if (updates['Lead Status'] !== undefined) {
       const nextStatus = String(updates['Lead Status']).trim();
       if (!LEAD_STATUSES.includes(nextStatus)) {
         throw new Error(`Invalid lead status: ${nextStatus}`);
+      }
+      if (rawLeads[idx]['Lead Status'] !== nextStatus) {
+        statusChangedTo = nextStatus;
       }
       rawLeads[idx]['Lead Status'] = nextStatus;
     }
@@ -406,7 +482,20 @@ class LeadDatabase {
     }
 
     this._writeJson(this.leadsFile, rawLeads);
-    return this._normalizeLeadRecord(rawLeads[idx]);
+    const normalized = this._normalizeLeadRecord(rawLeads[idx]);
+
+    if (this.appsScriptUrl) {
+      this._syncToGoogleSheets('update_lead_status', normalized).catch(() => {});
+    }
+    if (statusChangedTo && ['Qualified', 'Converted', 'Closed'].includes(statusChangedTo)) {
+      this.createManagementAlert({
+        type: 'Important Lead Status Change',
+        severity: 'normal',
+        leadId,
+        summary: `Lead ${leadId} (${normalized['Customer Name']}) moved to status "${statusChangedTo}".`
+      }).catch(() => {});
+    }
+    return normalized;
   }
 
   addLeadNote(leadId, { note, author }) {
@@ -442,32 +531,176 @@ class LeadDatabase {
     rawPartners[idx]['Fleet Partner ID'] = this._normalizePartnerRecord(rawPartners[idx], idx)['Fleet Partner ID'];
     rawPartners[idx]['Verification Status'] = verificationStatus;
     this._writeJson(this.partnersFile, rawPartners);
-    return this._normalizePartnerRecord(rawPartners[idx], idx);
+    const normalized = this._normalizePartnerRecord(rawPartners[idx], idx);
+
+    if (this.appsScriptUrl) {
+      this._syncToGoogleSheets('update_partner_status', normalized).catch(() => {});
+    }
+    if (['Approved', 'Rejected'].includes(verificationStatus)) {
+      this.createManagementAlert({
+        type: 'Fleet Partner Status Updated',
+        severity: 'normal',
+        summary: `Fleet Partner ${partnerId} (${normalized['Partner Name']}) marked "${verificationStatus}".`
+      }).catch(() => {});
+    }
+    return normalized;
   }
 
   resolveAlert(alertId) {
-    const alerts = this.getManagementAlerts();
+    const alerts = this._readJson(this.alertsFile);
     const idx = alerts.findIndex((a) => a.id === alertId);
     if (idx === -1) return null;
     alerts[idx].status = 'Resolved';
+    alerts[idx].read = true;
     this._writeJson(this.alertsFile, alerts);
-    return alerts[idx];
+    return this._normalizeAlert(alerts[idx]);
+  }
+
+  reopenAlert(alertId) {
+    const alerts = this._readJson(this.alertsFile);
+    const idx = alerts.findIndex((a) => a.id === alertId);
+    if (idx === -1) return null;
+    alerts[idx].status = 'Open';
+    this._writeJson(this.alertsFile, alerts);
+    return this._normalizeAlert(alerts[idx]);
+  }
+
+  markAlertRead(alertId, read = true) {
+    const alerts = this._readJson(this.alertsFile);
+    const idx = alerts.findIndex((a) => a.id === alertId);
+    if (idx === -1) return null;
+    alerts[idx].read = Boolean(read);
+    this._writeJson(this.alertsFile, alerts);
+    return this._normalizeAlert(alerts[idx]);
+  }
+
+  markAllAlertsRead() {
+    const alerts = this._readJson(this.alertsFile).map((a) => ({ ...a, read: true }));
+    this._writeJson(this.alertsFile, alerts);
+    return alerts.length;
   }
 
   configureIntegration({ appsScriptUrl, appsScriptSecret, managementWebhookUrl }) {
     if (typeof appsScriptUrl === 'string') this.appsScriptUrl = appsScriptUrl.trim();
     if (typeof appsScriptSecret === 'string') this.appsScriptSecret = appsScriptSecret.trim();
     if (typeof managementWebhookUrl === 'string') this.managementWebhookUrl = managementWebhookUrl.trim();
+    // Persist ONLY non-secret endpoint URLs locally (secrets stay in .env/memory)
+    fs.writeFileSync(
+      this.integrationFile,
+      JSON.stringify(
+        {
+          appsScriptUrl: this.appsScriptUrl,
+          managementWebhookUrl: this.managementWebhookUrl
+        },
+        null,
+        2
+      ) + '\n',
+      'utf8'
+    );
     return this.getIntegrationStatus();
   }
 
   getIntegrationStatus() {
+    const queue = this.getSyncQueue();
     return {
       mode: this.appsScriptUrl ? 'google-sheets-connected' : 'local-test-database',
       googleSheetsConfigured: Boolean(this.appsScriptUrl),
       managementWebhookConfigured: Boolean(this.managementWebhookUrl),
+      pendingSyncCount: queue.length,
       databaseName: 'Daily Haulage – Test Customer Lead Database'
     };
+  }
+
+  async verifyGoogleSheetsConnection() {
+    if (!this.appsScriptUrl) {
+      return {
+        ok: false,
+        connected: false,
+        message: 'Google Apps Script URL is not configured.',
+        checkedAt: new Date().toISOString()
+      };
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await this.fetchImpl(this.appsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'health', secret: this.appsScriptSecret || undefined }),
+        signal: controller.signal
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        return { ok: false, connected: false, message: `HTTP ${res.status}: ${text.slice(0, 120)}`, checkedAt: new Date().toISOString() };
+      }
+      return { ok: true, connected: true, message: 'Google Apps Script endpoint reachable.', checkedAt: new Date().toISOString() };
+    } catch (err) {
+      return {
+        ok: false,
+        connected: false,
+        message: err.name === 'AbortError' ? 'Connection check timed out.' : err.message,
+        checkedAt: new Date().toISOString()
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async retryPendingSyncs() {
+    const queue = this.getSyncQueue();
+    if (!this.appsScriptUrl || queue.length === 0) {
+      return { retried: 0, succeeded: 0, remaining: queue.length };
+    }
+    const remaining = [];
+    let succeeded = 0;
+
+    for (const item of queue) {
+      const res = await this._syncToGoogleSheets(item.action, item.payload, { fromRetry: true });
+      if (res.synced) {
+        succeeded += 1;
+        if (item.action === 'customer_lead' && item.payload['Lead ID']) {
+          this._setRecordSyncStatus(this.leadsFile, 'Lead ID', item.payload['Lead ID'], res);
+        }
+        if (item.action === 'fleet_partner' && item.payload['Fleet Partner ID']) {
+          this._setRecordSyncStatus(this.partnersFile, 'Fleet Partner ID', item.payload['Fleet Partner ID'], res);
+        }
+      } else {
+        remaining.push({
+          ...item,
+          attempts: (item.attempts || 1) + 1,
+          lastError: res.message,
+          lastAttemptAt: new Date().toISOString()
+        });
+      }
+    }
+
+    this._writeJson(this.syncQueueFile, remaining);
+    return { retried: queue.length, succeeded, remaining: remaining.length };
+  }
+
+  _setRecordSyncStatus(filePath, idKey, idValue, syncResult) {
+    const rows = this._readJson(filePath);
+    const idx = rows.findIndex((r) => r[idKey] === idValue);
+    if (idx === -1) return;
+    rows[idx]['Sync Status'] = syncResult.synced
+      ? 'Synced'
+      : syncResult.mode === 'google-sheets-error'
+        ? 'Pending Retry'
+        : 'Local Only';
+    this._writeJson(filePath, rows);
+  }
+
+  _enqueueFailedSync(action, payload, errorMsg) {
+    const queue = this._readJson(this.syncQueueFile);
+    queue.push({
+      id: `SYNC-${Date.now()}-${queue.length + 1}`,
+      action,
+      payload,
+      attempts: 1,
+      lastError: errorMsg,
+      createdAt: new Date().toISOString()
+    });
+    this._writeJson(this.syncQueueFile, queue);
   }
 
   exportCsv(sheetType, options = {}) {
@@ -477,7 +710,10 @@ class LeadDatabase {
     const maskPii = Boolean(options.maskPii);
 
     const escapeCell = (val) => {
-      const str = String(val ?? '');
+      let str = String(val ?? '');
+      if (/^[=@\t\r]/.test(str) || /^[+-][^0-9\s]/.test(str)) {
+        str = `'${str}`;
+      }
       if (/[",\r\n]/.test(str)) {
         return `"${str.replaceAll('"', '""')}"`;
       }
@@ -503,7 +739,7 @@ class LeadDatabase {
     return lines.join('\r\n');
   }
 
-  async _syncToGoogleSheets(action, payload) {
+  async _syncToGoogleSheets(action, payload, options = {}) {
     if (!this.appsScriptUrl) {
       return {
         synced: false,
@@ -512,6 +748,8 @@ class LeadDatabase {
       };
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await this.fetchImpl(this.appsScriptUrl, {
         method: 'POST',
@@ -520,15 +758,23 @@ class LeadDatabase {
           action,
           secret: this.appsScriptSecret || undefined,
           payload
-        })
+        }),
+        signal: controller.signal
       });
       const text = await res.text();
       if (!res.ok) {
-        return {
-          synced: false,
-          mode: 'google-sheets-error',
-          message: `Google Apps Script returned HTTP ${res.status}: ${text.slice(0, 200)}`
-        };
+        const msg = `Google Apps Script returned HTTP ${res.status}: ${text.slice(0, 200)}`;
+        if (!options.fromRetry && action !== 'management_alert') {
+          this._enqueueFailedSync(action, payload, msg);
+          await this.createManagementAlert({
+            type: 'Google Sheets Sync Failed',
+            severity: 'high',
+            leadId: payload['Lead ID'] || '',
+            summary: `${action} failed (${msg}). Queued for retry; data preserved locally.`,
+            skipSheetSync: true
+          });
+        }
+        return { synced: false, mode: 'google-sheets-error', message: msg };
       }
       return {
         synced: true,
@@ -536,11 +782,20 @@ class LeadDatabase {
         message: 'Synced to Google Sheets via Apps Script.'
       };
     } catch (err) {
-      return {
-        synced: false,
-        mode: 'google-sheets-error',
-        message: `Google Sheets sync failed (saved locally): ${err.message}`
-      };
+      const msg = `Google Sheets sync failed (saved locally): ${err.name === 'AbortError' ? 'Timeout' : err.message}`;
+      if (!options.fromRetry && action !== 'management_alert') {
+        this._enqueueFailedSync(action, payload, msg);
+        await this.createManagementAlert({
+          type: 'Google Sheets Sync Failed',
+          severity: 'high',
+          leadId: payload['Lead ID'] || '',
+          summary: `${action} failed (${msg}). Queued for retry; data preserved locally.`,
+          skipSheetSync: true
+        });
+      }
+      return { synced: false, mode: 'google-sheets-error', message: msg };
+    } finally {
+      clearTimeout(timer);
     }
   }
 

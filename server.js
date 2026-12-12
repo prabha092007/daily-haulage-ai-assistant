@@ -6,6 +6,7 @@ const { ChatbotEngine } = require('./src/chatbot');
 const { NeuralTtsService } = require('./src/tts');
 const { AgentAssistant } = require('./src/agent');
 const { AuthSessionStore } = require('./src/auth');
+const { computeAnalytics, exportAnalyticsCsv } = require('./src/analytics');
 
 function loadEnvFile(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -33,9 +34,17 @@ const MIME_TYPES = {
   '.csv': 'text/csv; charset=utf-8'
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+};
+
 function sendJson(res, statusCode, data) {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body)
   });
@@ -71,7 +80,7 @@ function createServer(options = {}) {
   const chatbot = options.chatbot || new ChatbotEngine(db);
   const tts = options.tts || new NeuralTtsService();
   const agent = options.agent || new AgentAssistant(db);
-  const auth = options.auth || new AuthSessionStore();
+  const auth = options.auth || new AuthSessionStore({ dataDir: db.dataDir });
   const publicDir = path.join(rootDir, 'public');
 
   const handler = async (req, res) => {
@@ -96,7 +105,11 @@ function createServer(options = {}) {
       if (pathname === '/api/auth/login' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const result = auth.login(body.email, body.password);
-        if (!result.ok) return sendJson(res, result.statusCode, { error: result.error });
+        if (!result.ok) {
+          db.recordAudit({ actor: body.email || 'unknown', role: 'anonymous', action: 'login_failed', summary: result.error });
+          return sendJson(res, result.statusCode, { error: result.error });
+        }
+        db.recordAudit({ actor: result.user.email, role: result.user.role, action: 'login_success', summary: `Signed in as ${result.user.role}` });
         return sendJson(res, 200, { ok: true, token: result.token, user: result.user });
       }
 
@@ -106,7 +119,11 @@ function createServer(options = {}) {
       }
 
       if (pathname === '/api/auth/logout' && req.method === 'POST') {
+        const user = auth.authenticateHeader(req.headers.authorization);
         auth.logoutHeader(req.headers.authorization);
+        if (user) {
+          db.recordAudit({ actor: user.email, role: user.role, action: 'logout', summary: 'Signed out' });
+        }
         return sendJson(res, 200, { ok: true });
       }
 
@@ -216,6 +233,11 @@ function createServer(options = {}) {
         const q = (url.searchParams.get('q') || '').trim().toLowerCase();
         const statusFilter = (url.searchParams.get('status') || '').trim();
         const vehicleFilter = (url.searchParams.get('vehicle') || '').trim();
+        const sortBy = (url.searchParams.get('sortBy') || 'createdAt').trim();
+        const sortDir = (url.searchParams.get('sortDir') || 'desc').trim().toLowerCase() === 'asc' ? 1 : -1;
+        const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
+        const limitRaw = url.searchParams.get('limit');
+        const limit = limitRaw ? Math.max(1, Number.parseInt(limitRaw, 10) || 25) : 0;
 
         let leads = db.getCustomerLeads();
         if (q) {
@@ -231,9 +253,26 @@ function createServer(options = {}) {
           leads = leads.filter((l) => l['Vehicle Requirement'] === vehicleFilter);
         }
 
+        const sortFieldMap = {
+          createdAt: 'Created At',
+          leadId: 'Lead ID',
+          customerName: 'Customer Name',
+          status: 'Lead Status',
+          enquiryDate: 'Enquiry Date'
+        };
+        const sortCol = sortFieldMap[sortBy] || 'Created At';
+        leads.sort((a, b) => String(a[sortCol] || '').localeCompare(String(b[sortCol] || '')) * sortDir);
+
+        const total = leads.length;
+        const totalPages = limit > 0 ? Math.max(1, Math.ceil(total / limit)) : 1;
+        const paged = limit > 0 ? leads.slice((page - 1) * limit, page * limit) : leads;
+
         return sendJson(res, 200, {
           sheetName: 'Customer Leads',
-          leads: leads.map((l) => sanitizeLeadForRole(l, user.role))
+          total,
+          page,
+          totalPages,
+          leads: paged.map((l) => sanitizeLeadForRole(l, user.role))
         });
       }
 
@@ -245,6 +284,7 @@ function createServer(options = {}) {
         try {
           const updated = db.addLeadNote(leadId, { note: body.note, author: user.email });
           if (!updated) return sendJson(res, 404, { error: 'Lead not found' });
+          db.recordAudit({ actor: user.email, role: user.role, action: 'lead_note_added', targetId: leadId, summary: 'Added internal note' });
           return sendJson(res, 200, { lead: updated });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
@@ -259,6 +299,13 @@ function createServer(options = {}) {
         try {
           const updated = db.updateLeadStatus(leadId, body);
           if (!updated) return sendJson(res, 404, { error: 'Lead not found' });
+          db.recordAudit({
+            actor: user.email,
+            role: user.role,
+            action: 'lead_updated',
+            targetId: leadId,
+            summary: `Updated status/fields: ${Object.keys(body).join(', ')}`
+          });
           return sendJson(res, 200, { lead: updated });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
@@ -270,6 +317,7 @@ function createServer(options = {}) {
         if (!user) return;
         const q = (url.searchParams.get('q') || '').trim().toLowerCase();
         const statusFilter = (url.searchParams.get('status') || '').trim();
+        const sortDir = (url.searchParams.get('sortDir') || 'desc').trim().toLowerCase() === 'asc' ? 1 : -1;
         let partners = db.getFleetPartners();
         if (q) {
           partners = partners.filter((p) =>
@@ -280,8 +328,10 @@ function createServer(options = {}) {
         if (statusFilter) {
           partners = partners.filter((p) => p['Verification Status'] === statusFilter);
         }
+        partners.sort((a, b) => String(a['Created At'] || a['Fleet Partner ID']).localeCompare(String(b['Created At'] || b['Fleet Partner ID'])) * sortDir);
         return sendJson(res, 200, {
           sheetName: 'Fleet Partner Enquiries',
+          total: partners.length,
           partners: partners.map((p) => sanitizePartnerForRole(p, user.role))
         });
       }
@@ -294,6 +344,13 @@ function createServer(options = {}) {
         try {
           const updated = db.updatePartnerStatus(partnerId, { verificationStatus: body.verificationStatus });
           if (!updated) return sendJson(res, 404, { error: 'Fleet partner not found' });
+          db.recordAudit({
+            actor: user.email,
+            role: user.role,
+            action: 'partner_status_updated',
+            targetId: partnerId,
+            summary: `Verification status -> ${body.verificationStatus}`
+          });
           return sendJson(res, 200, { partner: updated });
         } catch (err) {
           return sendJson(res, 400, { error: err.message });
@@ -306,13 +363,55 @@ function createServer(options = {}) {
         return sendJson(res, 200, { alerts: db.getManagementAlerts() });
       }
 
+      if (pathname === '/api/alerts/read-all' && req.method === 'POST') {
+        const user = requireAdmin(true);
+        if (!user) return;
+        const count = db.markAllAlertsRead();
+        return sendJson(res, 200, { ok: true, count });
+      }
+
       if (pathname.startsWith('/api/alerts/') && pathname.endsWith('/resolve') && req.method === 'POST') {
         const user = requireAdmin(true);
         if (!user) return;
         const alertId = decodeURIComponent(pathname.slice('/api/alerts/'.length, -'/resolve'.length));
         const alert = db.resolveAlert(alertId);
         if (!alert) return sendJson(res, 404, { error: 'Alert not found' });
+        db.recordAudit({ actor: user.email, role: user.role, action: 'alert_resolved', targetId: alertId, summary: alert.type });
         return sendJson(res, 200, { alert });
+      }
+
+      if (pathname.startsWith('/api/alerts/') && pathname.endsWith('/reopen') && req.method === 'POST') {
+        const user = requireAdmin(true);
+        if (!user) return;
+        const alertId = decodeURIComponent(pathname.slice('/api/alerts/'.length, -'/reopen'.length));
+        const alert = db.reopenAlert(alertId);
+        if (!alert) return sendJson(res, 404, { error: 'Alert not found' });
+        db.recordAudit({ actor: user.email, role: user.role, action: 'alert_reopened', targetId: alertId, summary: alert.type });
+        return sendJson(res, 200, { alert });
+      }
+
+      if (pathname.startsWith('/api/alerts/') && pathname.endsWith('/read') && req.method === 'POST') {
+        const user = requireAdmin(true);
+        if (!user) return;
+        const alertId = decodeURIComponent(pathname.slice('/api/alerts/'.length, -'/read'.length));
+        const body = await readJsonBody(req);
+        const alert = db.markAlertRead(alertId, body.read !== false);
+        if (!alert) return sendJson(res, 404, { error: 'Alert not found' });
+        return sendJson(res, 200, { alert });
+      }
+
+      if (pathname === '/api/analytics' && req.method === 'GET') {
+        const user = requireAdmin(false);
+        if (!user) return;
+        const startDate = url.searchParams.get('startDate') || '';
+        const endDate = url.searchParams.get('endDate') || '';
+        return sendJson(res, 200, computeAnalytics(db, { startDate, endDate }));
+      }
+
+      if (pathname === '/api/activity' && req.method === 'GET') {
+        const user = requireAdmin(false);
+        if (!user) return;
+        return sendJson(res, 200, { activities: db.getAuditLogs(50) });
       }
 
       if (pathname === '/api/sessions' && req.method === 'GET') {
@@ -333,10 +432,43 @@ function createServer(options = {}) {
         if (!user) return;
         const body = await readJsonBody(req);
         const status = db.configureIntegration(body);
+        db.recordAudit({ actor: user.email, role: user.role, action: 'integration_updated', summary: `Sheets configured: ${status.googleSheetsConfigured}` });
         return sendJson(res, 200, {
           ...status,
           ...chatbot.llm.getStatus()
         });
+      }
+
+      if (pathname === '/api/integrations/verify' && req.method === 'POST') {
+        const user = requireAdmin(true);
+        if (!user) return;
+        const result = await db.verifyGoogleSheetsConnection();
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === '/api/integrations/retry' && req.method === 'POST') {
+        const user = requireAdmin(true);
+        if (!user) return;
+        const result = await db.retryPendingSyncs();
+        db.recordAudit({ actor: user.email, role: user.role, action: 'sheets_sync_retry', summary: `Retried ${result.retried}, succeeded ${result.succeeded}` });
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === '/api/export/analytics' && req.method === 'GET') {
+        const user = requireAdmin(false);
+        if (!user) return;
+        const startDate = url.searchParams.get('startDate') || '';
+        const endDate = url.searchParams.get('endDate') || '';
+        const analytics = computeAnalytics(db, { startDate, endDate });
+        const csv = exportAnalyticsCsv(analytics);
+        db.recordAudit({ actor: user.email, role: user.role, action: 'export_analytics_csv', summary: 'Exported analytics CSV' });
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="daily-haulage-analytics-report.csv"',
+          'Content-Length': Buffer.byteLength(csv)
+        });
+        return res.end(csv);
       }
 
       if (pathname.startsWith('/api/export/') && req.method === 'GET') {
@@ -350,7 +482,9 @@ function createServer(options = {}) {
         const filename = sheetType === 'fleet_partner'
           ? 'daily-haulage-fleet-partners-test.csv'
           : 'daily-haulage-customer-leads-test.csv';
+        db.recordAudit({ actor: user.email, role: user.role, action: `export_${sheetType}_csv`, summary: `Exported ${sheetType} CSV` });
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'Content-Type': 'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="${filename}"`,
           'Content-Length': Buffer.byteLength(csv)
@@ -370,7 +504,10 @@ function createServer(options = {}) {
 
       const ext = path.extname(filePath).toLowerCase();
       const content = fs.readFileSync(filePath);
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream'
+      });
       return res.end(content);
     } catch (err) {
       return sendJson(res, 500, { error: err.message || 'Internal Server Error' });

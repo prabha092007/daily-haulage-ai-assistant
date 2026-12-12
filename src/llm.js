@@ -5,6 +5,7 @@ class LlmService {
     this.openaiModel = options.openaiModel ?? process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
     this.geminiKey = options.geminiKey ?? process.env.GEMINI_API_KEY ?? '';
     this.geminiModel = options.geminiModel ?? process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+    this.timeoutMs = Number(options.timeoutMs ?? process.env.LLM_TIMEOUT_MS ?? 8000);
     this.fetchImpl = options.fetchImpl || globalThis.fetch;
   }
 
@@ -22,9 +23,20 @@ class LlmService {
     return false;
   }
 
+  async _fetchWithTimeout(url, init) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      return await this.fetchImpl(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Generates a bilingual, KB-grounded natural phrasing response ONLY when valid
-   * backend API credentials exist. Never exposes keys and never overrides guardrails.
+   * backend API credentials exist. Never exposes keys, enforces timeouts/rate-limit
+   * fallback, and never overrides guardrails.
    */
   async polishApprovedReply({ userMessage, baseReply, language, kb }) {
     if (!this.isConfigured() || typeof this.fetchImpl !== 'function') {
@@ -49,7 +61,7 @@ class LlmService {
 
     try {
       if (this.provider === 'openai') {
-        const res = await this.fetchImpl('https://api.openai.com/v1/chat/completions', {
+        const res = await this._fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -64,6 +76,9 @@ class LlmService {
             ]
           })
         });
+        if (res.status === 429) {
+          return { text: baseReply, providerUsed: 'rule-based-fallback', fallbackReason: 'rate_limited' };
+        }
         if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
         const json = await res.json();
         const text = json?.choices?.[0]?.message?.content?.trim();
@@ -72,7 +87,7 @@ class LlmService {
 
       if (this.provider === 'gemini') {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiModel)}:generateContent?key=${encodeURIComponent(this.geminiKey)}`;
-        const res = await this.fetchImpl(endpoint, {
+        const res = await this._fetchWithTimeout(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -81,13 +96,17 @@ class LlmService {
             generationConfig: { temperature: 0.2 }
           })
         });
+        if (res.status === 429) {
+          return { text: baseReply, providerUsed: 'rule-based-fallback', fallbackReason: 'rate_limited' };
+        }
         if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
         const json = await res.json();
         const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (text) return { text, providerUsed: 'gemini' };
       }
-    } catch {
-      // Seamless fallback to deterministic rule-based response
+    } catch (err) {
+      const reason = err && err.name === 'AbortError' ? 'timeout' : 'api_error';
+      return { text: baseReply, providerUsed: 'rule-based-fallback', fallbackReason: reason };
     }
 
     return { text: baseReply, providerUsed: 'rule-based-fallback' };

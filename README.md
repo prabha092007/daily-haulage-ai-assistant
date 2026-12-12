@@ -1,17 +1,16 @@
-<<<<<<< HEAD
-# Daily Haulage AI Customer Assistant (Prototype)
+# Daily Haulage AI Assistant
 
-Working full-stack prototype of the **Daily Haulage AI Customer Assistant** built according to the 5-Day Project Work Plan.
+Bilingual (**English `en-IN`**, **Tamil `ta-IN`**, and **Tanglish**) AI-powered customer acquisition, fleet partner onboarding, and operations management platform for **Daily Haulage Transport & Logistics**.
 
-## Key Capabilities
-- **Approved Company Info & Service Q&A**: Introduces itself as the **Daily Haulage AI Assistant** and answers service/vehicle/process questions strictly from `data/company-kb.json`.
-- **Strict Guardrails**: Never invents prices, live vehicle availability, or delivery timelines. Pricing queries, availability checks, ETA requests, complaints, and out-of-scope questions are automatically escalated to **Management Alerts**.
-- **One-Question-at-a-Time Collection**:
-  - **Sheet 1 – Customer Leads** (16 exact columns, unique `Lead ID` `DH-YYYYMMDD-XXX`, `Enquiry Date`, `Lead Status`).
-  - **Sheet 2 – Fleet Partner Enquiries** (9 exact columns).
-- **Pre-Save Confirmation & Editing**: Displays full summary and allows confirming, editing any field, or cancelling before saving.
-- **Incomplete Enquiry Handling**: Cancelling or pausing mid-flow never pollutes `Customer Leads` with unconfirmed partial rows; if contact details were already provided, management receives a follow-up alert.
-- **Google Sheets & Apps Script Ready**: Includes `google-apps-script/Code.gs` and `n8n/daily-haulage-workflow.json`. Runs safely in **Local Test Database Mode** out-of-the-box until management approves the test Google account.
+## Implemented Features (Phases 1–6)
+- **Daily Haulage Branding & Premium UI/UX:** Official Daily Haulage logo (`public/images/daily-haulage-logo.png`), brand palette (`#082B4C`, `#061D38`, `#F5A000`, `#EAF2FA`, `#F4F7FB`), glassmorphism cards, loading splash screen, responsive mobile/tablet switcher, keyboard accessibility, and `prefers-reduced-motion` support.
+- **Interactive 3D AI Chatbot Avatar (`public/avatar.js`):** Lightweight CSS/SVG 3D avatar with 24-bar circular waveform and `IDLE`, `LISTENING`, `PROCESSING`, `SPEAKING`, and `ERROR` states wired to real chat & speech events.
+- **Bilingual AI Engine (`src/language.js`, `src/llm.js`):** Automatic detection + `Auto / English / தமிழ்` selector, persistent session history (`data/conversations.json` + `localStorage`), optional backend LLM polishing (`OPENAI_API_KEY` / `GEMINI_API_KEY`) with deterministic rule-based fallback, and strict no-hallucination guardrails.
+- **Advanced Voice Assistant (`public/voice.js`, `src/tts.js`, `src/agent.js`):** Customer & Agent STT/TTS (`en-IN`, `ta-IN`), editable transcript safety bar (never auto-submits), speed/voice/pause/resume/stop/mute controls, Neural TTS backend hook + honest browser fallback indicator, and permission-protected **Agent Voice AI**.
+- **Customer & Fleet Workflows (`src/validation.js`, `src/chatbot.js`, `src/db.js`):**
+  - 12-step Customer Enquiry (exact 7 vehicle options, 5 trip frequencies, Indian mobile & optional email validation, kg/ton conversion + >25T capacity review flagging, natural EN/TA/Tanglish route pre-fill, `back`/`edit`, duplicate prevention, unique `DH-YYYYMMDD-XXX` Lead ID).
+  - 11-step Fleet Partner Registration (validation, edit/confirm, unique `FP-YYYYMMDD-XXX` ID, duplicate prevention, no guaranteed business claims).
+  - Role-protected Admin Dashboard (`401`/`403` enforcement, PII masking for `viewer` role, search/filter, lead status updates, internal staff notes, partner Approve/Reject, and authenticated CSV export).
 
 ## Quick Start
 ```bash
@@ -19,22 +18,12 @@ npm start
 ```
 Then open `http://localhost:3000`.
 
+### Test Staff Passcodes (Local Dev Defaults, Override in `.env`)
+- **Admin:** `DH-Admin-Test`
+- **Staff:** `DH-Staff-Test`
+- **Viewer (Masked PII, Read-Only):** `DH-Viewer-Test`
+
 ## Run Automated Tests
 ```bash
 npm test
 ```
-
-## Project Folder Structure
-- `src/` — Chatbot state machine (`chatbot.js`) and Lead Database / Google Sheets connector (`db.js`)
-- `public/` — Web Chat UI & Live Test Lead Database Dashboard
-- `data/` — Approved company knowledge base & dummy/sample JSON data
-- `google-apps-script/Code.gs` — Google Apps Script for Lead ID generation, Sheet sync, email alerts, daily reports, and follow-up reminders
-- `n8n/daily-haulage-workflow.json` — Importable n8n automation workflow
-- `Chatbot Documents/` — Tool comparison, Google Sheets setup guide, and Daily Report log
-- `Workflow Diagrams/` — System architecture & conversation flow Mermaid diagrams
-- `Test Reports/` — Automated test report
-- `tests/chatbot.test.js` — End-to-end automated test suite
-=======
-# daily-haulage-ai-assistant
-Daily Haulage AI Assistant - Bilingual Logistics Chatbot
->>>>>>> 6c770a7ca1efbc8f6a659c6dfc8bc270974f510e

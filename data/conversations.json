@@ -1,0 +1,137 @@
+[
+  {
+    "id": "eecf5120-6b59-4947-b573-17c0a88f2e9d",
+    "createdAt": "2026-12-11T13:38:40.064Z",
+    "updatedAt": "2026-12-11T13:41:24.274Z",
+    "mode": "incomplete",
+    "stepIndex": 1,
+    "languagePreference": "ta",
+    "language": "ta",
+    "draft": {
+      "Customer Name": "வணக்கம் எனக்கு ஒரு உதவி தேவைப்படுது வந்துட்டு எனக்கு போக்குவரத்துக்கு"
+    },
+    "editingField": null,
+    "history": [
+      {
+        "role": "assistant",
+        "content": "Hello! Welcome to **Daily Haulage Transport & Logistics** (*\"Moving Possibilities Connecting Destination.\"*). I am the **Daily Haulage AI Assistant**.\n\nI can help you with:\n1. **Transport Services** – Learn about our FTL, PTL, and B2B logistics solutions.\n2. **Transport Booking Enquiry** – Share your shipment requirements step by step.\n3. **Fleet Partner Enquiry** – Register your commercial vehicles with our network.\n\nHow can I assist you today?",
+        "timestamp": "2026-12-11T13:38:40.067Z",
+        "language": "en"
+      },
+      {
+        "role": "user",
+        "content": "RTJYUU",
+        "timestamp": "2026-12-11T13:39:38.753Z",
+        "language": "en"
+      },
+      {
+        "role": "assistant",
+        "content": "I only answer questions using approved **Daily Haulage Transport & Logistics** information, so I cannot answer that specific request directly. I have forwarded your query to our **management team** (Alert: **ALT-20261211-002**).\n\nIn the meantime, would you like to submit a **transport enquiry** or hear about our **transport services**?",
+        "timestamp": "2026-12-11T13:39:38.778Z",
+        "language": "en"
+      },
+      {
+        "role": "user",
+        "content": "I want to book for a truck for transporting my garments",
+        "timestamp": "2026-12-11T13:40:24.467Z",
+        "language": "en"
+      },
+      {
+        "role": "assistant",
+        "content": "I would be happy to collect your transport enquiry! I will ask a few quick questions one at a time.\n\nMay I have your **full name**, please?",
+        "timestamp": "2026-12-11T13:40:24.475Z",
+        "language": "en"
+      },
+      {
+        "role": "user",
+        "content": "வணக்கம் எனக்கு ஒரு உதவி தேவைப்படுது வந்துட்டு எனக்கு போக்குவரத்துக்கு",
+        "timestamp": "2026-12-11T13:41:17.141Z",
+        "language": "ta"
+      },
+      {
+        "role": "assistant",
+        "content": "நன்றி! எங்கள் குழு உங்களைத் தொடர்பு கொள்ள 10 இலக்க **கைபேசி எண்** (Mobile Number) என்ன?",
+        "timestamp": "2026-12-11T13:41:17.147Z",
+        "language": "ta"
+      },
+      {
+        "role": "user",
+        "content": "நிறுத்து",
+        "timestamp": "2026-12-11T13:41:22.721Z",
+        "language": "ta"
+      },
+      {
+        "role": "assistant",
+        "content": "சரி — உறுதிப்படுத்தப்படாத இந்த விசாரணை முழுமையற்ற பதிவாக சேமிக்கப்படாமல் நிறுத்தப்பட்டது.\n\nநீங்கள் விரும்பும்போது புதிய விசாரணையைத் தொடங்கலாம்!",
+        "timestamp": "2026-12-11T13:41:22.723Z",
+        "language": "ta"
+      },
+      {
+        "role": "user",
+        "content": "சேவைகள் பற்றி விளக்கவும்",
+        "timestamp": "2026-12-11T13:41:24.274Z",
+        "language": "ta"
+      },
+      {
+        "role": "assistant",
+        "content": "**Daily Haulage Transport & Logistics** வழங்கும் அங்கீகரிக்கப்பட்ட போக்குவரத்து மற்றும் லாஜிஸ்டிக்ஸ் சேவைகள்:\n\n1. **முழு லாரி சுமை (FTL)** – பெரிய வணிக சரக்குகளை நேரடியாக ஏற்றும் இடத்திலிருந்து சேருமிடத்திற்கு கொண்டு செல்ல தனி வாகனம்.\n2. **பகுதி லாரி சுமை (PTL)** – முழு லாரி தேவைப்படாத சிறிய மற்றும் நடுத்தர வணிக சரக்குகளுக்கான பகிரப்பட்ட சரக்கு இடம்.\n3. **B2B மற்றும் பிரத்யேக வாகன சேவைகள்** – தொடர்ச்சியான போக்குவரத்து தேவை கொண்ட நிறுவனங்களுக்கான ஒப்பந்த மற்றும் அட்டவணைப்படுத்தப்பட்ட சேவை.\n4. **நகரங்களுக்கிடையேயான வணிக சரக்கு போக்குவரத்து** – முக்கிய வணிக மற்றும் தொழில் மையங்களை இணைக்கும் நம்பகமான சாலைப் போக்குவரத்து.\n5. **வாகன கூட்டாளர் இணைப்பு** – வாகன உரிமையாளர்கள் சரக்கு வாய்ப்புகளுக்காக தங்களது லாரிகளை Daily Haulage உடன் பதிவு செய்யலாம்.\n\n*குறிப்பு: கட்டணம், நேரடி வாகன இருப்பு மற்றும் டெலிவரி நேரம் ஆகியவை எங்கள் நிர்வாகக் குழுவினரால் உறுதிப்படுத்தப்படும்.*\n\nநீங்கள் **போக்குவரத்து விசாரணை** பதிவு செய்ய விரும்புகிறீர்களா?",
+        "timestamp": "2026-12-11T13:41:24.277Z",
+        "language": "ta"
+      }
+    ],
+    "lastQuickReplies": [
+      "போக்குவரத்து விசாரணை செய்ய",
+      "சேவைகள் பற்றி விளக்கவும்",
+      "ஃப்ளீட் கூட்டாளர் பதிவு",
+      "என்ன வாகனங்கள் உள்ளன?"
+    ],
+    "lastSavedLeadId": null,
+    "lastSavedPartnerId": null,
+    "incompleteLog": {
+      "endedAt": "2026-12-11T13:41:22.722Z",
+      "reason": "Customer cancelled or paused mid-enquiry.",
+      "flow": "customer_enquiry",
+      "collectedFieldsCount": 1,
+      "collectedFields": [
+        "Customer Name"
+      ]
+    }
+  },
+  {
+    "id": "8dad68ba-4897-433f-a51b-acdc0a596d23",
+    "createdAt": "2026-12-11T13:42:17.794Z",
+    "updatedAt": "2026-12-11T13:45:07.586Z",
+    "mode": "collecting_partner",
+    "stepIndex": 0,
+    "languagePreference": "ta",
+    "language": "ta",
+    "draft": {},
+    "editingField": null,
+    "history": [
+      {
+        "role": "assistant",
+        "content": "வணக்கம்! **Daily Haulage Transport & Logistics** நிறுவனத்திற்கு நல்வரவு (*\"Moving Possibilities Connecting Destination.\"*). நான் உங்கள் **Daily Haulage AI Assistant**.\n\nநான் உங்களுக்கு உதவக்கூடியவை:\n1. **போக்குவரத்து சேவைகள்** – எங்கள் FTL, PTL மற்றும் B2B சரக்கு சேவைகள் பற்றிய தகவல்.\n2. **போக்குவரத்து முன்பதிவு விசாரணை** – உங்கள் சரக்கு விவரங்களை படிப்படியாகப் பதிவு செய்தல்.\n3. **லாரி / ஃப்ளீட் கூட்டாளர் பதிவு** – உங்கள் வணிக வாகனங்களை எங்களுடன் இணைத்தல்.\n\nஇன்று நான் உங்களுக்கு எப்படி உதவலாம்?",
+        "timestamp": "2026-12-11T13:42:17.814Z",
+        "language": "ta"
+      },
+      {
+        "role": "user",
+        "content": "ஃப்ளீட் கூட்டாளர் பதிவு",
+        "timestamp": "2026-12-11T13:45:07.586Z",
+        "language": "ta"
+      },
+      {
+        "role": "assistant",
+        "content": "நல்லது! உங்கள் வாகனக் கூட்டாளர் விவரங்களைப் படிப்படியாகப் பதிவு செய்யலாம்.\n\nநல்லது! உங்கள் வாகனக் கூட்டாளர் பதிவைத் தொடங்குவோம். **உரிமையாளர் / கூட்டாளர் பெயர்** என்ன?",
+        "timestamp": "2026-12-11T13:45:07.588Z",
+        "language": "ta"
+      }
+    ],
+    "lastQuickReplies": [
+      "நிறுத்து"
+    ],
+    "lastSavedLeadId": null,
+    "lastSavedPartnerId": null,
+    "incompleteLog": null
+  }
+]

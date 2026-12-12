@@ -1,5 +1,16 @@
 [
   {
+    "id": "ALT-20261211-002",
+    "timestamp": "2026-12-11T13:39:38.772Z",
+    "type": "Unanswered / Out-of-Scope Query",
+    "severity": "normal",
+    "summary": "Chatbot could not answer using approved info (en): \"RTJYUU\"",
+    "leadId": "",
+    "conversationId": "eecf5120-6b59-4947-b573-17c0a88f2e9d",
+    "details": null,
+    "status": "Open"
+  },
+  {
     "id": "ALT-20261209-001",
     "timestamp": "2026-12-09T10:15:00.000Z",
     "type": "Pricing / Quote Request",

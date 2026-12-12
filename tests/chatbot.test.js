@@ -877,6 +877,83 @@ test('16. Phase 6 secures admin endpoints, filters leads/partners, updates statu
     const partnerCsv = await invoke('GET', '/api/export/fleet_partner', null, { authorization: `Bearer ${adminToken}` });
     assert.equal(partnerCsv.statusCode, 200);
     assert.match(partnerCsv.body, /Fleet Partner ID,Partner Name,Mobile Number/);
+
+    // Phase 6 Admin UI controls present in HTML
+    const uiHtml = (await invoke('GET', '/')).body;
+    for (const id of [
+      'adminAuthGate',
+      'leadSearchInput',
+      'leadStatusFilter',
+      'leadVehicleFilter',
+      'partnerSearchInput',
+      'partnerStatusFilter',
+      'leadDetailsModal',
+      'leadNoteForm',
+      'exportLeadsBtn',
+      'exportPartnersBtn'
+    ]) {
+      assert.match(uiHtml, new RegExp(`id="${id}"`), `Missing Phase 6 UI element #${id}`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('17. Phase 6 Tanglish enquiry flow (route pre-fill + Sari confirmation) and Fleet Partner validation/edit', async () => {
+  const { db, engine, tmpDir } = createTestContext();
+  try {
+    // 1. Tanglish end-to-end flow
+    const { sessionId: tgId } = engine.getWelcomePayload();
+    let res = await engine.handleMessage(tgId, 'Enakku Coimbatore la irundhu Chennai ku truck venum.');
+    assert.equal(res.language, 'tanglish');
+    assert.equal(res.mode, 'collecting_customer');
+    assert.equal(res.draft['Pickup Location'], 'Coimbatore');
+    assert.equal(res.draft['Delivery Location'], 'Chennai');
+
+    await engine.handleMessage(tgId, 'Senthil Kumar');
+    await engine.handleMessage(tgId, '9843012345');
+    await engine.handleMessage(tgId, 'skip');
+    res = await engine.handleMessage(tgId, 'skip');
+    assert.match(res.reply, /goods \/ material/i);
+    await engine.handleMessage(tgId, 'Cotton Bales');
+    await engine.handleMessage(tgId, '6 tons');
+    await engine.handleMessage(tgId, '20 ft container');
+    await engine.handleMessage(tgId, 'Weekly');
+    await engine.handleMessage(tgId, '2026-12-30');
+    res = await engine.handleMessage(tgId, 'none');
+    assert.equal(res.mode, 'confirming_customer');
+    res = await engine.handleMessage(tgId, 'Sari');
+    assert.equal(res.mode, 'completed');
+    assert.ok(res.savedLead);
+    assert.equal(res.savedLead['Pickup Location'], 'Coimbatore');
+    assert.equal(res.savedLead['Delivery Location'], 'Chennai');
+
+    // 2. Fleet Partner validation & pre-confirm edit
+    const { sessionId: fpId } = engine.getWelcomePayload();
+    await engine.handleMessage(fpId, 'I want to register my vehicle as a fleet partner.');
+    await engine.handleMessage(fpId, 'Ramesh Transport');
+    res = await engine.handleMessage(fpId, '12345'); // invalid mobile
+    assert.match(res.reply, /10-digit Indian mobile/i);
+    await engine.handleMessage(fpId, '9894455667');
+    await engine.handleMessage(fpId, 'skip');
+    await engine.handleMessage(fpId, 'skip');
+    await engine.handleMessage(fpId, 'Tipper');
+    res = await engine.handleMessage(fpId, '0'); // invalid vehicle count
+    assert.match(res.reply, /positive number/i);
+    await engine.handleMessage(fpId, '3');
+    await engine.handleMessage(fpId, 'TN-38-XY-1111');
+    await engine.handleMessage(fpId, 'Coimbatore');
+    await engine.handleMessage(fpId, 'Coimbatore - Erode');
+    await engine.handleMessage(fpId, 'Immediate');
+    res = await engine.handleMessage(fpId, 'none');
+    assert.equal(res.mode, 'confirming_partner');
+
+    res = await engine.handleMessage(fpId, 'Edit City');
+    await engine.handleMessage(fpId, 'Tiruppur');
+    res = await engine.handleMessage(fpId, 'Confirm');
+    assert.equal(res.mode, 'completed');
+    assert.equal(res.savedPartner['City'], 'Tiruppur');
+    assert.equal(db.getFleetPartners().length, 1);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

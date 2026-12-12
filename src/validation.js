@@ -178,6 +178,7 @@ function normalizeTripFrequency(value) {
 function cleanLocationName(loc) {
   return String(loc || '')
     .trim()
+    .replace(/^(?:enakku|enaku|naan|enga|unga|vanakkam|hello|hi|sir|madam)\s+/i, '')
     .replace(/[.,!?]+$/, '')
     .replace(/\b(truck|lorry|vehicle|venum|please|need|want)\b/gi, '')
     .replace(/ரிலிருந்து$/u, 'ர்')

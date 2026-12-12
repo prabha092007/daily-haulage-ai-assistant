@@ -1,24 +1,67 @@
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 function hashPasscode(passcode, salt) {
   return crypto.scryptSync(String(passcode), salt, 32).toString('hex');
 }
 
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
 class AuthSessionStore {
   constructor(options = {}) {
-    this.salt = crypto.randomBytes(16).toString('hex');
+    this.dataDir = options.dataDir || null;
+    this.sessionsFile = this.dataDir ? path.join(this.dataDir, 'auth_sessions.json') : null;
+    this.ttlMs = Number(options.ttlMs || 12 * 60 * 60 * 1000); // 12 hours
+    this.salt = options.salt || crypto.randomBytes(16).toString('hex');
+
     this.passcodes = {
       admin: hashPasscode(options.adminPasscode ?? process.env.ADMIN_PASSCODE ?? 'DH-Admin-Test', this.salt),
       staff: hashPasscode(options.staffPasscode ?? process.env.STAFF_PASSCODE ?? 'DH-Staff-Test', this.salt),
       viewer: hashPasscode(options.viewerPasscode ?? process.env.VIEWER_PASSCODE ?? 'DH-Viewer-Test', this.salt)
     };
+
+    // Map<hashedToken, { email, role, authenticatedAt, expiresAt }>
     this.tokens = new Map();
+    this._loadSessions();
+  }
+
+  _loadSessions() {
+    if (!this.sessionsFile || !fs.existsSync(this.sessionsFile)) return;
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.sessionsFile, 'utf8'));
+      const now = Date.now();
+      for (const entry of Array.isArray(raw) ? raw : []) {
+        if (entry.tokenHash && entry.user && entry.expiresAt > now) {
+          this.tokens.set(entry.tokenHash, { ...entry.user, expiresAt: entry.expiresAt });
+        }
+      }
+    } catch {
+      // ignore corrupted session cache safely
+    }
+  }
+
+  _persistSessions() {
+    if (!this.sessionsFile) return;
+    if (!fs.existsSync(this.dataDir)) {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+    }
+    const now = Date.now();
+    const list = [];
+    for (const [tokenHash, data] of this.tokens.entries()) {
+      if (data.expiresAt > now) {
+        list.push({ tokenHash, user: { email: data.email, role: data.role, authenticatedAt: data.authenticatedAt }, expiresAt: data.expiresAt });
+      }
+    }
+    fs.writeFileSync(this.sessionsFile, JSON.stringify(list, null, 2) + '\n', 'utf8');
   }
 
   login(email, password) {
-    const cleanEmail = String(email || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
     const rawPass = String(password || '');
-    if (!cleanEmail || !cleanEmail.includes('@') || !rawPass) {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !rawPass) {
       return { ok: false, statusCode: 400, error: 'Valid staff email and password are required.' };
     }
 
@@ -36,29 +79,43 @@ class AuthSessionStore {
       return { ok: false, statusCode: 401, error: 'Invalid staff credentials.' };
     }
 
-    const token = crypto.randomBytes(24).toString('hex');
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashToken(token);
+    const expiresAt = Date.now() + this.ttlMs;
     const user = {
       email: cleanEmail,
       role: matchedRole,
       authenticatedAt: new Date().toISOString()
     };
-    this.tokens.set(token, user);
-    return { ok: true, statusCode: 200, token, user };
+    this.tokens.set(tokenHash, { ...user, expiresAt });
+    this._persistSessions();
+    return { ok: true, statusCode: 200, token, user, expiresAt };
   }
 
   authenticateHeader(authHeader) {
     const raw = String(authHeader || '').trim();
     if (!raw.toLowerCase().startsWith('bearer ')) return null;
     const token = raw.slice(7).trim();
-    return this.tokens.get(token) || null;
+    if (!token) return null;
+    const tokenHash = hashToken(token);
+    const entry = this.tokens.get(tokenHash);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      this.tokens.delete(tokenHash);
+      this._persistSessions();
+      return null;
+    }
+    return { email: entry.email, role: entry.role, authenticatedAt: entry.authenticatedAt };
   }
 
   logoutHeader(authHeader) {
     const raw = String(authHeader || '').trim();
     if (!raw.toLowerCase().startsWith('bearer ')) return false;
     const token = raw.slice(7).trim();
-    return this.tokens.delete(token);
+    const deleted = this.tokens.delete(hashToken(token));
+    if (deleted) this._persistSessions();
+    return deleted;
   }
 }
 
-module.exports = { AuthSessionStore };
+module.exports = { AuthSessionStore, hashToken };
