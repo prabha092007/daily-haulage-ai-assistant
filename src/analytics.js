@@ -150,7 +150,13 @@ function exportAnalyticsCsv(analytics) {
     ['Summary', 'Resolved Alerts', s.resolvedAlerts]
   ];
   const esc = (v) => {
-    const str = String(v ?? '');
+    let str = String(v ?? '');
+    if (
+      typeof v === 'string' &&
+      (/^[\u0000-\u001F\u007F-\u009F]/.test(str) || /^[\s\u0000-\u001F\u007F-\u009F\uFEFF]*[=+\-@]/.test(str))
+    ) {
+      str = `'${str}`;
+    }
     return /[",\r\n]/.test(str) ? `"${str.replaceAll('"', '""')}"` : str;
   };
   for (const row of kpis) lines.push(row.map(esc).join(','));

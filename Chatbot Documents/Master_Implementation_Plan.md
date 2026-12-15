@@ -72,7 +72,7 @@
 - Google Sheets (`GOOGLE_APPS_SCRIPT_URL`), LLM (`OPENAI_API_KEY`/`GEMINI_API_KEY`), and Neural TTS (`TTS_PROVIDER`) remain unconfigured; tests and Phase 7 verification use local temporary data only.
 - Fleet partner review is an operational status workflow over already-submitted fields. It does not verify ownership or identity and does not collect documents or additional personal information.
 - Existing legacy statuses are preserved and remain visible/filterable; they are not automatically remapped to current statuses.
-- Authentication still uses shared role passcodes (including test defaults unless overridden); full user management remains future work.
+- Authentication requires distinct, configured passcodes of at least 32 characters for admin, staff, and viewer roles; missing/weak configuration fails closed. Full user management remains future work.
 - Physical microphone/speaker and visual desktop/tablet/mobile browser verification must be tested manually.
 
 ### 3.6 Manual Testing Instructions
@@ -84,7 +84,7 @@
    - Send `"I want to register my vehicle as a fleet partner."`, complete all 11 fields, test `Edit City`, confirm, and verify the generated `FP-...` Fleet Partner ID.
 4. **Admin Security & Dashboard:**
    - Confirm Admin Console shows **Staff Authorization Required** before login.
-   - Sign in with `DH-Viewer-Test` (verify masked mobile/email and read-only controls), then sign out and sign in with `DH-Admin-Test` (verify search/filters, status updates, **Details** + Internal Notes modal, Fleet Partner **Approve/Reject**, and **Export CSV**).
+   - Sign in using the configured viewer passcode (verify masked mobile/email and read-only controls), then sign out and use the configured admin passcode (verify search/filters, status updates, **Details** + Internal Notes modal, Fleet Partner **Approve/Reject**, and **Export CSV**).
 
 ## 4. Phase 7 Fleet Partner Verification
 
@@ -110,10 +110,29 @@
 
 ### 4.4 Verification and Test Results
 - Added an automated API test covering all approved transitions, direct pending decisions, reset behavior, invalid transitions, legacy statuses, viewer/staff/admin permissions, JSON/CSV masking, registration-search privacy, and the `Under Review` filter.
-- Current result: **18 / 18 automated tests passing**. Test data uses temporary directories; no live service or project records are used by the new test.
+- Phase 7 result at implementation: **18 / 18 automated tests passing**. The combined suite currently passes **20 / 20**, including the later approved auth/CSV security hardening tests. Test data uses temporary directories; no live service or project records are used by the new test.
 
 ### 4.5 Known Limitations and Phase Boundary
 - This workflow tracks internal review only; it is not legal/identity verification and does not validate ownership.
 - Phase 7 does not collect identity documents, upload files, or request additional personal information.
 - Phase 7 does not connect Google Sheets, webhooks, or other live services.
 - Phase 8 advanced dashboard work (expanded KPIs, UI pagination, staff assignment UI, and sorting) has **not started**.
+
+## 5. Phase 7 Verification Review
+
+### 5.1 Automated and Browser Verification
+- Baseline suite before Phase 7: 17/17 passing.
+- Phase 7 suite at implementation: 18/18 passing; current suite after security hardening: 20/20 passing.
+- JavaScript syntax validation passed for all application and test JavaScript files.
+- Existing project data JSON files match the pre-implementation backup hashes.
+- Browser verification confirmed local-test mode and the viewer/authenticated admin UI behavior.
+- No browser status-changing action was used during verification, so project data was not modified.
+
+### 5.2 Security Hardening
+- `src/auth.js` now requires unique environment-configured role passcodes of at least 32 characters and fails before server startup if configuration is missing or weak. Error messages name required variables but never include credential values.
+- `src/analytics.js` now prefixes untrusted CSV text values with an apostrophe when they begin with formula characters or relevant whitespace/control prefixes, before applying standard CSV quoting. Numeric values remain numeric.
+
+### 5.3 Phase 7 Remaining Work
+- Automated tests cover missing, weak, duplicate, and valid role credentials plus formula/control-prefixed and ordinary analytics CSV values.
+- No live integrations or existing project data were used for security-fix testing.
+- Phase 8 advanced dashboard implementation remains separate and should not start until the user approves it.

@@ -1,19 +1,74 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 const { LeadDatabase, CUSTOMER_LEAD_COLUMNS, FLEET_PARTNER_COLUMNS } = require('../src/db');
 const { ChatbotEngine } = require('../src/chatbot');
-const { computeAnalytics } = require('../src/analytics');
+const { computeAnalytics, exportAnalyticsCsv } = require('../src/analytics');
+const { AuthSessionStore } = require('../src/auth');
 const { createServer } = require('../server');
+
+const TEST_PASSCODES = Object.freeze({
+  admin: crypto.randomBytes(32).toString('hex'),
+  staff: crypto.randomBytes(32).toString('hex'),
+  viewer: crypto.randomBytes(32).toString('hex')
+});
 
 function createTestContext(options = {}) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-test-'));
   const db = new LeadDatabase({ dataDir: tmpDir, ...options });
   const engine = new ChatbotEngine(db);
   return { tmpDir, db, engine };
+}
+
+function createTestAuth(db) {
+  return new AuthSessionStore({
+    dataDir: db.dataDir,
+    adminPasscode: TEST_PASSCODES.admin,
+    staffPasscode: TEST_PASSCODES.staff,
+    viewerPasscode: TEST_PASSCODES.viewer
+  });
+}
+
+function parseCsvRows(csv) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+
+  for (let i = 0; i < csv.length; i += 1) {
+    const char = csv[i];
+    if (quoted) {
+      if (char === '"' && csv[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"' && field.length === 0) {
+      quoted = true;
+    } else if (char === ',') {
+      row.push(field);
+      field = '';
+    } else if (char === '\r' && csv[i + 1] === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i += 1;
+    } else {
+      field += char;
+    }
+  }
+
+  row.push(field);
+  rows.push(row);
+  return rows;
 }
 
 test('1. Greets professionally as Daily Haulage AI Assistant and explains approved services', async () => {
@@ -211,7 +266,7 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
   const { Readable } = require('node:stream');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-http-'));
   const db = new LeadDatabase({ dataDir: tmpDir });
-  const { handler, auth } = createServer({ db });
+  const { handler, auth } = createServer({ db, auth: createTestAuth(db) });
 
   function invoke(method, url, bodyObj = null, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
@@ -256,7 +311,7 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
     const unauthCsvRes = await invoke('GET', '/api/export/customer_leads');
     assert.equal(unauthCsvRes.statusCode, 401);
 
-    const staffAuth = auth.login('admin@dailyhaulage.example', 'DH-Admin-Test');
+    const staffAuth = auth.login('admin@dailyhaulage.example', TEST_PASSCODES.admin);
     const csvRes = await invoke('GET', '/api/export/customer_leads', null, {
       authorization: `Bearer ${staffAuth.token}`
     });
@@ -560,7 +615,7 @@ test('13. Phase 5 AgentAssistant & Auth enforce role permissions, protect custom
   const leads = db.getCustomerLeads();
   const leadId = leads[0]['Lead ID'];
 
-  const { handler, auth } = createServer({ db });
+  const { handler, auth } = createServer({ db, auth: createTestAuth(db) });
 
   function invoke(method, url, bodyObj = null, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
@@ -606,7 +661,7 @@ test('13. Phase 5 AgentAssistant & Auth enforce role permissions, protect custom
     assert.equal(unauth.statusCode, 403);
 
     // 3. Viewer role sees masked mobile number (customer data protection)
-    const viewerLogin = auth.login('viewer@dailyhaulage.example', 'DH-Viewer-Test');
+    const viewerLogin = auth.login('viewer@dailyhaulage.example', TEST_PASSCODES.viewer);
     assert.equal(viewerLogin.ok, true);
     const viewerRes = await invoke(
       'POST',
@@ -623,7 +678,7 @@ test('13. Phase 5 AgentAssistant & Auth enforce role permissions, protect custom
     // 4. Staff / Admin role sees full lead details & supports Tamil queries
     const staffLogin = await invoke('POST', '/api/auth/login', {
       email: 'ops@dailyhaulage.example',
-      password: 'DH-Staff-Test'
+      password: TEST_PASSCODES.staff
     });
     assert.equal(staffLogin.statusCode, 200);
     const staffToken = JSON.parse(staffLogin.body).token;
@@ -797,7 +852,7 @@ test('16. Phase 6 secures admin endpoints, filters leads/partners, updates statu
     'Availability': 'Weekdays'
   });
 
-  const { handler, auth } = createServer({ db });
+  const { handler, auth } = createServer({ db, auth: createTestAuth(db) });
 
   function invoke(method, url, bodyObj = null, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
@@ -830,7 +885,7 @@ test('16. Phase 6 secures admin endpoints, filters leads/partners, updates statu
     assert.equal((await invoke('PATCH', `/api/leads/${lead['Lead ID']}`, { 'Lead Status': 'Qualified' })).statusCode, 401);
 
     // Viewer can read masked PII only and cannot write (403)
-    const viewerToken = auth.login('v@dh.example', 'DH-Viewer-Test').token;
+    const viewerToken = auth.login('v@dh.example', TEST_PASSCODES.viewer).token;
     const viewerLeads = await invoke('GET', '/api/leads', null, { authorization: `Bearer ${viewerToken}` });
     assert.equal(viewerLeads.statusCode, 200);
     const vLead = JSON.parse(viewerLeads.body).leads[0];
@@ -843,7 +898,7 @@ test('16. Phase 6 secures admin endpoints, filters leads/partners, updates statu
     );
 
     // Staff/Admin can search, filter, update status, add internal notes, approve partner, and export CSV
-    const adminToken = auth.login('admin@dh.example', 'DH-Admin-Test').token;
+    const adminToken = auth.login('admin@dh.example', TEST_PASSCODES.admin).token;
     const searchRes = await invoke('GET', '/api/leads?q=Kochi&status=New', null, { authorization: `Bearer ${adminToken}` });
     assert.equal(searchRes.statusCode, 200);
     assert.equal(JSON.parse(searchRes.body).leads.length, 1);
@@ -998,7 +1053,7 @@ test('18. Phase 7 validates fleet partner transitions, preserves legacy statuses
   ];
   fs.writeFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), `${JSON.stringify(records, null, 2)}\n`, 'utf8');
 
-  const { handler, auth } = createServer({ db });
+  const { handler, auth } = createServer({ db, auth: createTestAuth(db) });
   function invoke(method, url, bodyObj = null, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
       const payload = bodyObj ? JSON.stringify(bodyObj) : '';
@@ -1028,9 +1083,9 @@ test('18. Phase 7 validates fleet partner transitions, preserves legacy statuses
     assert.equal((await invoke('PATCH', '/api/partners/FP-PENDING-01', { verificationStatus: 'Under Review' })).statusCode, 401);
     assert.equal(fs.readFileSync(path.join(tmpDir, 'fleet_partner_enquiries.json'), 'utf8'), rawBeforeRead);
 
-    const viewerToken = auth.login('viewer@dh.example', 'DH-Viewer-Test').token;
-    const staffToken = auth.login('staff@dh.example', 'DH-Staff-Test').token;
-    const adminToken = auth.login('admin@dh.example', 'DH-Admin-Test').token;
+    const viewerToken = auth.login('viewer@dh.example', TEST_PASSCODES.viewer).token;
+    const staffToken = auth.login('staff@dh.example', TEST_PASSCODES.staff).token;
+    const adminToken = auth.login('admin@dh.example', TEST_PASSCODES.admin).token;
     const viewerHeaders = { authorization: `Bearer ${viewerToken}` };
     const staffHeaders = { authorization: `Bearer ${staffToken}` };
     const adminHeaders = { authorization: `Bearer ${adminToken}` };
@@ -1106,4 +1161,122 @@ test('18. Phase 7 validates fleet partner transitions, preserves legacy statuses
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('19. Auth requires unique strong passcodes and preserves role-specific authentication', () => {
+  let missingError;
+  try {
+    new AuthSessionStore({ env: {} });
+  } catch (error) {
+    missingError = error;
+  }
+  assert.ok(missingError);
+  assert.match(missingError.message, /ADMIN_PASSCODE, STAFF_PASSCODE, VIEWER_PASSCODE/);
+  assert.equal(missingError.message.includes(TEST_PASSCODES.admin), false);
+
+  const baseEnv = {
+    ADMIN_PASSCODE: TEST_PASSCODES.admin,
+    STAFF_PASSCODE: TEST_PASSCODES.staff,
+    VIEWER_PASSCODE: TEST_PASSCODES.viewer
+  };
+  assert.throws(
+    () => new AuthSessionStore({
+      env: {
+        ADMIN_PASSCODE: TEST_PASSCODES.admin,
+        STAFF_PASSCODE: TEST_PASSCODES.staff,
+        VIEWER_PASSCODE: ''
+      }
+    }),
+    /at least 32 characters/
+  );
+  assert.throws(
+    () => new AuthSessionStore({ env: { ...baseEnv, VIEWER_PASSCODE: 'short' } }),
+    /at least 32 characters/
+  );
+  assert.throws(
+    () => new AuthSessionStore({ env: { ...baseEnv, VIEWER_PASSCODE: ' '.repeat(32) } }),
+    /at least 32 characters/
+  );
+  assert.throws(
+    () => new AuthSessionStore({
+      env: {
+        ADMIN_PASSCODE: TEST_PASSCODES.admin,
+        STAFF_PASSCODE: TEST_PASSCODES.admin,
+        VIEWER_PASSCODE: TEST_PASSCODES.viewer
+      }
+    }),
+    /distinct passcodes/
+  );
+
+  const auth = new AuthSessionStore({ env: baseEnv });
+  for (const [role, passcode] of Object.entries(TEST_PASSCODES)) {
+    const result = auth.login(`${role}@dailyhaulage.example`, passcode);
+    assert.equal(result.ok, true);
+    assert.equal(result.user.role, role);
+    assert.equal(JSON.stringify(result).includes(passcode), false);
+  }
+  assert.equal(auth.login('unknown@dailyhaulage.example', 'not-the-configured-passcode').statusCode, 401);
+});
+
+test('20. Analytics CSV neutralizes formula/control prefixes and preserves ordinary cells and CSV quoting', () => {
+  const labels = [
+    '=1+1',
+    '+SUM(1,1)',
+    '-1+1',
+    '@SUM(A1:A2)',
+    ' =1+1',
+    '\t=1+1',
+    '\r=1+1',
+    '\n=1+1',
+    '\u0000=1+1',
+    '\u007F=1+1',
+    '\u0085=1+1',
+    '\uFEFF=1+1',
+    'Safe =1+1'
+  ];
+  const csv = exportAnalyticsCsv({
+    summary: {
+      totalEnquiries: -7,
+      pendingEnquiries: 0,
+      approvedEnquiries: 0,
+      rejectedEnquiries: 0,
+      conversionRate: 0,
+      totalFleetPartners: 0,
+      activeFleetPartners: 0,
+      openAlerts: 0,
+      resolvedAlerts: 0
+    },
+    statusDistribution: labels.map((label) => ({ label, count: 1 })),
+    vehicleTypeDistribution: [{ label: '=HYPERLINK("https://example.test","open"),safe', count: 1 }],
+    monthlyEnquiryTrends: [{ month: '2026-12', count: 1 }],
+    weeklyRegistrationTrends: []
+  });
+  const rows = parseCsvRows(csv);
+  const statusLabels = rows.filter((row) => row[0] === 'Status Distribution').map((row) => row[1]);
+
+  assert.deepEqual(statusLabels, [
+    "'=1+1",
+    "'+SUM(1,1)",
+    "'-1+1",
+    "'@SUM(A1:A2)",
+    "' =1+1",
+    "'\t=1+1",
+    "'\r=1+1",
+    "'\n=1+1",
+    "'\u0000=1+1",
+    "'\u007F=1+1",
+    "'\u0085=1+1",
+    "'\uFEFF=1+1",
+    'Safe =1+1'
+  ]);
+  assert.deepEqual(
+    rows.find((row) => row[0] === 'Vehicle Distribution'),
+    ['Vehicle Distribution', `'=HYPERLINK("https://example.test","open"),safe`, '1']
+  );
+  assert.deepEqual(rows.find((row) => row[1] === 'Total Customer Enquiries'), [
+    'Summary',
+    'Total Customer Enquiries',
+    '-7'
+  ]);
+  assert.deepEqual(rows.find((row) => row[0] === 'Monthly Trend'), ['Monthly Trend', '2026-12', '1']);
 });

@@ -19,10 +19,16 @@ npm start
 ```
 Then open `http://localhost:3000`.
 
-### Test Staff Passcodes (Local Dev Defaults, Override in `.env`)
-- **Admin:** `DH-Admin-Test`
-- **Staff:** `DH-Staff-Test`
-- **Viewer (Masked PII, Read-Only):** `DH-Viewer-Test`
+### Staff Authentication Configuration
+All three role passcodes are required before the server starts. Configure separate, unique random values of at least 32 characters in `.env` or the deployment environment:
+
+```env
+ADMIN_PASSCODE=<admin-passcode>
+STAFF_PASSCODE=<staff-passcode>
+VIEWER_PASSCODE=<viewer-passcode>
+```
+
+These are placeholders, not credentials. Replace them with securely generated values and keep `.env` out of source control. The server fails to start if a passcode is missing, too short, padded with whitespace, or reused for another role.
 
 ## Run Automated Tests
 ```bash

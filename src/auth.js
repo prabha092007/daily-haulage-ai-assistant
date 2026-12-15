@@ -2,6 +2,13 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const MIN_PASSCODE_LENGTH = 32;
+const ROLE_PASSCODE_ENV = {
+  admin: 'ADMIN_PASSCODE',
+  staff: 'STAFF_PASSCODE',
+  viewer: 'VIEWER_PASSCODE'
+};
+
 function hashPasscode(passcode, salt) {
   return crypto.scryptSync(String(passcode), salt, 32).toString('hex');
 }
@@ -16,12 +23,29 @@ class AuthSessionStore {
     this.sessionsFile = this.dataDir ? path.join(this.dataDir, 'auth_sessions.json') : null;
     this.ttlMs = Number(options.ttlMs || 12 * 60 * 60 * 1000); // 12 hours
     this.salt = options.salt || crypto.randomBytes(16).toString('hex');
+    const env = options.env || process.env;
+    const configuredPasscodes = {};
 
-    this.passcodes = {
-      admin: hashPasscode(options.adminPasscode ?? process.env.ADMIN_PASSCODE ?? 'DH-Admin-Test', this.salt),
-      staff: hashPasscode(options.staffPasscode ?? process.env.STAFF_PASSCODE ?? 'DH-Staff-Test', this.salt),
-      viewer: hashPasscode(options.viewerPasscode ?? process.env.VIEWER_PASSCODE ?? 'DH-Viewer-Test', this.salt)
-    };
+    for (const [role, envName] of Object.entries(ROLE_PASSCODE_ENV)) {
+      const optionName = `${role}Passcode`;
+      const passcode = options[optionName] ?? env[envName];
+      if (typeof passcode !== 'string' || passcode.length < MIN_PASSCODE_LENGTH || passcode !== passcode.trim()) {
+        throw new Error(
+          `Configure ${Object.values(ROLE_PASSCODE_ENV).join(', ')} with distinct passcodes of at least ${MIN_PASSCODE_LENGTH} characters.`
+        );
+      }
+      configuredPasscodes[role] = passcode;
+    }
+
+    if (new Set(Object.values(configuredPasscodes)).size !== Object.keys(ROLE_PASSCODE_ENV).length) {
+      throw new Error(
+        `Configure ${Object.values(ROLE_PASSCODE_ENV).join(', ')} with distinct passcodes of at least ${MIN_PASSCODE_LENGTH} characters.`
+      );
+    }
+
+    this.passcodes = Object.fromEntries(
+      Object.entries(configuredPasscodes).map(([role, passcode]) => [role, hashPasscode(passcode, this.salt)])
+    );
 
     // Map<hashedToken, { email, role, authenticatedAt, expiresAt }>
     this.tokens = new Map();
