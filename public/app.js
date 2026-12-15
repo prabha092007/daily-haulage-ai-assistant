@@ -24,6 +24,8 @@ const state = {
   selectedLeadId: null
 };
 
+let errorDismissTimer = null;
+
 const els = {
   loadingScreen: document.getElementById('loadingScreen'),
   workspace: document.querySelector('.workspace'),
@@ -178,12 +180,16 @@ function formatMessageHtml(text) {
 }
 
 function showError(message) {
+  window.clearTimeout(errorDismissTimer);
   els.globalErrorText.textContent = message;
   els.globalErrorBanner.hidden = false;
   avatar.setState('ERROR', message);
+  errorDismissTimer = window.setTimeout(hideError, 8000);
 }
 
 function hideError() {
+  window.clearTimeout(errorDismissTimer);
+  errorDismissTimer = null;
   els.globalErrorBanner.hidden = true;
   if (avatar.getState() === 'ERROR') {
     avatar.reset();
@@ -191,11 +197,23 @@ function hideError() {
 }
 
 async function apiJson(url, options = {}) {
-  const res = await fetch(url, options);
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        `Cannot reach the Daily Haulage API at ${window.location.origin}. ` +
+        'Open this page from the running application server and confirm it is available.'
+      );
+    }
+    throw error;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed with status ${res.status}`);
   }
+  hideError();
   return data;
 }
 
@@ -312,6 +330,7 @@ async function restoreOrStartConversation() {
       const res = await fetch(`/api/chat/session/${encodeURIComponent(savedSessionId)}`);
       if (res.ok) {
         const data = await res.json();
+        hideError();
         state.sessionId = data.sessionId;
         els.chatMessages.innerHTML = '';
         for (const msg of data.history || []) {
@@ -333,7 +352,6 @@ async function restoreOrStartConversation() {
 
 async function startNewConversation() {
   try {
-    hideError();
     stopSpeaking();
     persistSessionId(null);
     els.chatMessages.innerHTML = '';
@@ -361,7 +379,6 @@ async function startNewConversation() {
 async function sendMessage(text) {
   const trimmed = text.trim();
   if (!trimmed || state.sending) return;
-  hideError();
   stopSpeaking();
   appendMessage('user', trimmed);
   els.chatInput.value = '';
@@ -684,6 +701,7 @@ async function exportProtectedCsv(sheetType, filename) {
       throw new Error(errData.error || `Export failed (${res.status})`);
     }
     const blob = await res.blob();
+    hideError();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
