@@ -101,14 +101,6 @@
           </div>
         </div>
         <div class="header-right-tools">
-          <div class="lang-picker">
-            <label for="languageSelect" class="sr-only">Language mode</label>
-            <select id="languageSelect" class="lang-select" aria-label="Language selector">
-              <option value="auto">Auto (EN / தமிழ்)</option>
-              <option value="en">English (en-IN)</option>
-              <option value="ta">தமிழ் (ta-IN)</option>
-            </select>
-          </div>
           <div class="progress-pill" id="stepProgress" hidden></div>
         </div>
       </div>
@@ -174,15 +166,6 @@
           </div>
           <p id="avatarStateDesc" class="avatar-state-desc">Waiting for your message or enquiry.</p>
           <div class="avatar-controls">
-            <button id="voiceListenBtn" class="btn btn-avatar" type="button" title="Start or stop microphone voice input">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                <line x1="12" y1="19" x2="12" y2="23" />
-                <line x1="8" y1="23" x2="16" y2="23" />
-              </svg>
-              <span id="voiceListenLabel">Mic Input</span>
-            </button>
             <button id="speakLastBtn" class="btn btn-avatar" type="button" title="Play or replay latest assistant reply">
               <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -200,24 +183,27 @@
               <span id="voiceMuteLabel">Unmuted</span>
             </button>
           </div>
-          <div class="voice-tuning-row">
-            <label class="voice-control-item">
-              <span>Mic</span>
-              <select id="voiceLocaleSelect" class="voice-mini-select" aria-label="Microphone recognition language">
-                <option value="auto">Auto</option>
-                <option value="en-IN">en-IN</option>
-                <option value="ta-IN">ta-IN (தமிழ்)</option>
-              </select>
-            </label>
-            <label class="voice-control-item">
-              <span>Voice</span>
-              <select id="voiceSelect" class="voice-mini-select" aria-label="Voice selection"></select>
-            </label>
-            <label class="voice-control-item voice-speed-item">
-              <span>Speed <strong id="voiceSpeedLabel">1.0x</strong></span>
-              <input id="voiceSpeedRange" type="range" min="0.75" max="1.5" step="0.05" value="1.0" aria-label="Speech speed" />
-            </label>
-          </div>
+          <details class="voice-settings">
+            <summary>Voice settings</summary>
+            <div class="voice-tuning-row">
+              <label class="voice-control-item">
+                <span>Mic</span>
+                <select id="voiceLocaleSelect" class="voice-mini-select" aria-label="Microphone recognition language">
+                  <option value="auto">Auto</option>
+                  <option value="en-IN">en-IN</option>
+                  <option value="ta-IN">ta-IN (தமிழ்)</option>
+                </select>
+              </label>
+              <label class="voice-control-item">
+                <span>Voice</span>
+                <select id="voiceSelect" class="voice-mini-select" aria-label="Voice selection"></select>
+              </label>
+              <label class="voice-control-item voice-speed-item">
+                <span>Speed <strong id="voiceSpeedLabel">1.0x</strong></span>
+                <input id="voiceSpeedRange" type="range" min="0.75" max="1.5" step="0.05" value="1.0" aria-label="Speech speed" />
+              </label>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -236,21 +222,40 @@
       </div>
 
       <form id="chatForm" class="chat-input-bar">
-        <label for="chatInput" class="sr-only">Type your message</label>
-        <input
-          id="chatInput"
-          type="text"
-          placeholder="Ask about transport services, start an enquiry, or register a fleet..."
-          autocomplete="off"
-          required
-        />
-        <button id="sendBtn" class="btn btn-primary" type="submit">
-          <span>Send</span>
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <line x1="22" y1="2" x2="11" y2="13" />
-            <polygon points="22 2 15 22 11 13 2 9 22 2" />
-          </svg>
-        </button>
+        <div class="chat-composer-row">
+          <button id="voiceListenBtn" class="btn btn-mic" type="button" title="Start or stop microphone voice input" aria-label="Start microphone input">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+            <span id="voiceListenLabel">Mic</span>
+          </button>
+          <label for="chatInput" class="sr-only">Type your message</label>
+          <input
+            id="chatInput"
+            type="text"
+            placeholder="Ask about transport services, start an enquiry, or register a fleet..."
+            autocomplete="off"
+            required
+          />
+          <button id="sendBtn" class="btn btn-primary" type="submit">
+            <span>Send</span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+          </button>
+        </div>
+        <div class="chat-composer-tools">
+          <label for="languageSelect" class="sr-only">Language mode</label>
+          <select id="languageSelect" class="lang-select" aria-label="Language selector">
+            <option value="auto">Auto (EN / தமிழ்)</option>
+            <option value="en">English (en-IN)</option>
+            <option value="ta">தமிழ் (ta-IN)</option>
+          </select>
+        </div>
       </form>
 
       <div class="guardrail-banner">

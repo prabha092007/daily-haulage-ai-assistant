@@ -383,11 +383,12 @@ body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(360px, 460px) 1fr;
+  grid-template-columns: minmax(460px, 1.1fr) minmax(0, 1fr);
   gap: 18px;
   padding: 18px 24px 22px;
   max-width: 1640px;
   width: 100%;
+  min-width: 0;
   margin: 0 auto;
 }
 
@@ -403,12 +404,26 @@ body {
 .dashboard-shell {
   display: flex;
   overflow: hidden;
+  min-width: 0;
   min-height: 76vh;
   max-height: calc(100vh - 115px);
 }
 
 .chat-panel {
   flex-direction: column;
+}
+
+.chat-panel > * {
+  flex-shrink: 0;
+}
+
+.chat-panel > .chat-messages {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 120px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Chat Header & Welcome Banner */
@@ -497,12 +512,14 @@ body {
 
 .msg {
   max-width: 88%;
+  flex: 0 0 auto;
+  min-width: 0;
   padding: 11px 14px;
   border-radius: 14px;
   font-size: 13.75px;
   line-height: 1.52;
   white-space: pre-wrap;
-  word-wrap: break-word;
+  overflow-wrap: anywhere;
   animation: messagePop 0.18s ease-out;
 }
 
@@ -571,6 +588,8 @@ body {
   padding: 9px 14px;
   display: flex;
   flex-wrap: wrap;
+  max-height: 88px;
+  overflow-y: auto;
   gap: 7px;
   border-top: 1px solid var(--border);
   background: var(--white);
@@ -600,15 +619,25 @@ body {
 
 .chat-input-bar {
   display: flex;
-  gap: 8px;
-  padding: 12px 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border);
   background: var(--white);
 }
 
+.chat-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .chat-input-bar input {
   flex: 1;
-  padding: 10px 13px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 14px;
@@ -621,7 +650,40 @@ body {
   border-color: var(--navy);
 }
 
+.chat-composer-tools {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.chat-composer-tools .lang-select {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.btn-mic {
+  width: auto;
+  height: 44px;
+  min-width: 44px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  color: var(--navy);
+  background: var(--light-blue);
+  border: 1px solid var(--border);
+}
+
+.btn-mic:hover:not(:disabled) {
+  background: #FFEAC2;
+  border-color: var(--orange);
+}
+
+.chat-composer-row #sendBtn {
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
 .guardrail-banner {
+  flex: 0 0 auto;
   background: #FFF9EB;
   color: #6B4100;
   font-size: 11.5px;
@@ -1075,7 +1137,7 @@ tbody tr:hover {
 }
 
 /* Tablet & Mobile Responsive */
-@media (max-width: 1120px) {
+@media (max-width: 1360px) {
   .workspace {
     grid-template-columns: 1fr;
     padding: 14px 16px 20px;
@@ -1095,8 +1157,15 @@ tbody tr:hover {
 
   .chat-panel,
   .dashboard-shell {
+    height: clamp(440px, calc(100dvh - 340px), 680px);
     max-height: none;
-    min-height: 70vh;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 1120px) {
+  .chat-welcome-banner {
+    display: none;
   }
 }
 
@@ -1134,6 +1203,29 @@ tbody tr:hover {
 
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workspace {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .chat-welcome-banner {
+    display: none;
+  }
+
+  .panel-header {
+    padding: 10px 12px;
+  }
+
+  .guardrail-banner {
+    padding: 6px 10px;
+    font-size: 10.5px;
+  }
+
+  .error-banner {
+    margin-right: 12px;
+    margin-left: 12px;
   }
 }
 
@@ -1592,17 +1684,60 @@ tbody tr:hover {
 
 @media (max-width: 768px) {
   .avatar-stage {
-    padding: 10px 12px;
-    gap: 12px;
+    padding: 8px 10px;
+    gap: 8px;
   }
 
   .avatar-rig {
-    width: 88px;
-    height: 88px;
+    width: 64px;
+    height: 64px;
   }
 
   .avatar-bot-3d {
-    transform: translateZ(14px) scale(0.82);
+    transform: translateZ(12px) scale(0.7);
+  }
+
+  .avatar-state-desc {
+    font-size: 11px;
+  }
+
+  .avatar-controls {
+    gap: 5px;
+  }
+
+  .btn-avatar {
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .voice-settings summary {
+    padding: 2px 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .avatar-stage {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .avatar-state-desc,
+  .voice-provider-badge {
+    display: none;
+  }
+
+  .avatar-state-pill {
+    padding: 3px 7px;
+    font-size: 10.5px;
+  }
+
+  .avatar-controls {
+    gap: 4px;
+  }
+
+  .btn-avatar {
+    padding: 3px 5px;
+    font-size: 10px;
   }
 }
 
@@ -1650,6 +1785,16 @@ tbody tr:hover {
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 2px;
+}
+
+.voice-settings {
+  font-size: 11px;
+  color: #CFE0F2;
+}
+
+.voice-settings summary {
+  width: fit-content;
+  cursor: pointer;
 }
 
 .voice-control-item {
