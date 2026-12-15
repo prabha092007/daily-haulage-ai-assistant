@@ -733,6 +733,20 @@ class ChatbotEngine {
       return this._reply(session, lang.t(activeLang, 'greeting', this.kb), lang.t(activeLang, 'quickIdle'));
     }
 
+    const faqMatch = this._matchFaq(message);
+    if (faqMatch && this._looksLikeQuestion(message)) {
+      const base = `${this._localizedFaqAnswer(faqMatch, activeLang)}\n\n${lang.t(activeLang, 'faqFollowup')}`;
+      const polished = await this.llm.polishApprovedReply({
+        userMessage: message,
+        baseReply: base,
+        language: activeLang,
+        kb: this.kb
+      });
+      return this._reply(session, polished.text, lang.t(activeLang, 'quickIdle'), {
+        providerUsed: polished.providerUsed
+      });
+    }
+
     const isServicesIntent =
       lang.containsKeyword(message, [
         'services', 'explain', 'what do you offer', 'solutions', 'ftl', 'ptl', 'about',
@@ -805,9 +819,8 @@ class ChatbotEngine {
       );
     }
 
-    const faq = this._matchFaq(message);
-    if (faq) {
-      const base = `${this._localizedFaqAnswer(faq, activeLang)}\n\n${lang.t(activeLang, 'faqFollowup')}`;
+    if (faqMatch) {
+      const base = `${this._localizedFaqAnswer(faqMatch, activeLang)}\n\n${lang.t(activeLang, 'faqFollowup')}`;
       const polished = await this.llm.polishApprovedReply({
         userMessage: message,
         baseReply: base,

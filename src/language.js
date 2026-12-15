@@ -2,6 +2,7 @@ const TAMIL_SCRIPT_REGEX = /[\u0B80-\u0BFF]/;
 
 const TANGLISH_MARKERS = [
   'vanakkam', 'vanakam', 'enakku', 'enaku', 'venum', 'vendam', 'vaenum',
+  'enna', 'eppadi', 'pannum', 'pannudhu', 'pannuvanga', 'pannalaam',
   'vandi', 'sarakku', 'sarak', 'evlo', 'evvalavu', 'vilai', 'kattanam',
   'vaadagai', 'sollunga', 'solunga', 'aamam', 'aama', 'illai', 'illa',
   'mudiyuma', 'mudiyum', 'enga', 'engirunthu', 'engirundhu', 'eppo', 'eppothu',

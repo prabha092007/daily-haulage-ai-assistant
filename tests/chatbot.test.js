@@ -1280,3 +1280,65 @@ test('20. Analytics CSV neutralizes formula/control prefixes and preserves ordin
   ]);
   assert.deepEqual(rows.find((row) => row[0] === 'Monthly Trend'), ['Monthly Trend', '2026-12', '1']);
 });
+
+test('21. Company workflow FAQs answer in English, Tamil, and Tanglish without exposing internal credentials', async () => {
+  const { engine, tmpDir } = createTestContext();
+  const faqCases = {
+    en: [
+      ['What does Daily Haulage do?', /B2B road transport/i],
+      ['What services does the company provide?', /Full Truck Load \(FTL\)/i],
+      ['How can customers submit transport enquiries?', /one question at a time/i],
+      ['How are customer enquiries handled?', /saved as a lead/i],
+      ['How can fleet partners register?', /fleet partner enquiry option/i],
+      ['What is the role of staff?', /Internal staff workflow/i],
+      ['What does the admin manage?', /Internal administrator workflow/i]
+    ],
+    ta: [
+      ['டெய்லி ஹாலேஜ் நிறுவனம் என்ன செய்கிறது?', /[\u0B80-\u0BFF]/],
+      ['நிறுவனம் என்ன சேவைகளை வழங்குகிறது?', /[\u0B80-\u0BFF]/],
+      ['போக்குவரத்து விசாரணையை எப்படி சமர்ப்பிப்பது?', /[\u0B80-\u0BFF]/],
+      ['வாடிக்கையாளர் விசாரணைகள் எவ்வாறு கையாளப்படுகின்றன?', /[\u0B80-\u0BFF]/],
+      ['வாகன கூட்டாளியாக எப்படி பதிவு செய்வது?', /[\u0B80-\u0BFF]/],
+      ['பணியாளர்களின் பங்கு என்ன?', /[\u0B80-\u0BFF]/],
+      ['நிர்வாகி என்ன நிர்வகிக்கிறார்?', /[\u0B80-\u0BFF]/]
+    ],
+    tanglish: [
+      ['Daily Haulage enna pannum?', /B2B road transport/i],
+      ['Company enna services provide pannudhu?', /Full Truck Load \(FTL\)/i],
+      ['Customers transport enquiry eppadi submit pannalaam?', /one question at a time/i],
+      ['Customer enquiry eppadi handle pannuvanga?', /internal-a track/i],
+      ['Fleet partners eppadi register pannalaam?', /fleet partner enquiry option/i],
+      ['Staff-oda role enna?', /Internal staff workflow/i],
+      ['Admin enna manage pannuvanga?', /Internal admin workflow/i]
+    ]
+  };
+
+  try {
+    for (const [language, cases] of Object.entries(faqCases)) {
+      for (const [question, expected] of cases) {
+        const { sessionId } = engine.createSession(undefined, language);
+        const response = await engine.handleMessage(sessionId, question, { languagePreference: language });
+        assert.match(response.reply, expected, `${language} FAQ failed for: ${question}`);
+        assert.equal(response.mode, 'idle');
+        assert.doesNotMatch(response.reply, /github|supabase|service[_ -]?role|api key/i);
+      }
+    }
+
+    const kb = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'company-kb.json'), 'utf8'));
+    for (const item of kb.faq.filter((entry) => [
+      'company-services',
+      'company-about',
+      'customer-enquiry-submission',
+      'customer-enquiry-handling',
+      'fleet-partner-registration',
+      'staff-role',
+      'admin-role'
+    ].includes(entry.id))) {
+      assert.ok(item.answer);
+      assert.ok(item.answerTa);
+      assert.ok(item.answerTanglish);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

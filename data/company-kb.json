@@ -60,6 +60,83 @@
   ],
   "faq": [
     {
+      "id": "company-services",
+      "keywords": [
+        "what services does the company provide", "what services does daily haulage provide", "services provided by daily haulage",
+        "நிறுவனம் என்ன சேவைகளை வழங்குகிறது", "டெய்லி ஹாலேஜ் என்ன சேவைகள்", "என்ன சேவைகள் வழங்குகிறீர்கள்",
+        "company enna services provide", "daily haulage enna services", "enna services provide pannureenga"
+      ],
+      "answer": "Daily Haulage provides business-to-business road transport and logistics services: Full Truck Load (FTL), Part Truck Load (PTL), scheduled or dedicated fleet support for recurring business needs, and intercity commercial haulage. We also accept fleet partner enquiries. Prices, vehicle availability, and delivery schedules are confirmed by the operations team after reviewing an enquiry.",
+      "answerTa": "Daily Haulage நிறுவனம் வணிகங்களுக்கான சாலைப் போக்குவரத்து மற்றும் லாஜிஸ்டிக்ஸ் சேவைகளை வழங்குகிறது: முழு லாரி சுமை (FTL), பகுதி லாரி சுமை (PTL), தொடர்ச்சியான வணிகத் தேவைகளுக்கான அட்டவணைப்படுத்தப்பட்ட அல்லது பிரத்யேக வாகன ஆதரவு, மற்றும் நகரங்களுக்கிடையேயான வணிக சரக்கு போக்குவரத்து. வாகன கூட்டாளர் விசாரணைகளையும் பெறுகிறோம். விலை, வாகன இருப்பு மற்றும் டெலிவரி அட்டவணையை விசாரணையைப் பரிசீலித்த பின் செயல்பாட்டுக் குழு உறுதிப்படுத்தும்.",
+      "answerTanglish": "Daily Haulage business-to-business road transport and logistics services provide pannudhu: Full Truck Load (FTL), Part Truck Load (PTL), recurring business needs-kku scheduled or dedicated fleet support, matrum intercity commercial haulage. Fleet partner enquiries-um accept pannuvom. Price, vehicle availability, delivery schedule-a enquiry review pannina piragu operations team confirm pannuvanga."
+    },
+    {
+      "id": "company-about",
+      "keywords": [
+        "what does daily haulage do", "what is daily haulage", "who are daily haulage", "about daily haulage",
+        "டெய்லி ஹாலேஜ் நிறுவனம் என்ன செய்கிறது", "டெய்லி ஹாலேஜ் என்றால் என்ன", "நீங்கள் யார்",
+        "daily haulage enna pannum", "daily haulage-na enna", "neenga yaaru"
+      ],
+      "answer": "Daily Haulage Transport & Logistics provides B2B road transport and logistics solutions, including FTL, PTL, intercity commercial haulage, and dedicated fleet support for businesses. Customers can submit transport enquiries here, and vehicle owners can send a fleet partner enquiry. Staff and administrator tools are internal operations, not customer-facing services.",
+      "answerTa": "Daily Haulage Transport & Logistics நிறுவனம் FTL, PTL, நகரங்களுக்கிடையேயான வணிக சரக்கு போக்குவரத்து மற்றும் நிறுவனங்களுக்கான பிரத்யேக வாகன ஆதரவு உள்ளிட்ட B2B போக்குவரத்து மற்றும் லாஜிஸ்டிக்ஸ் தீர்வுகளை வழங்குகிறது. வாடிக்கையாளர்கள் இங்கே போக்குவரத்து விசாரணையைச் சமர்ப்பிக்கலாம்; வாகன உரிமையாளர்கள் கூட்டாளர் விசாரணையைப் பதிவு செய்யலாம். பணியாளர் மற்றும் நிர்வாகி கருவிகள் உள்நாட்டு செயல்பாடுகளுக்கானவை; அவை வாடிக்கையாளர் சேவைகள் அல்ல.",
+      "answerTanglish": "Daily Haulage Transport & Logistics B2B road transport and logistics solutions provide pannudhu. Idhula FTL, PTL, intercity commercial haulage, businesses-kku dedicated fleet support irukku. Customers inga transport enquiry submit pannalaam; vehicle owners fleet partner enquiry anuppalaam. Staff/admin tools internal operations-kkaana features; customer services illa."
+    },
+    {
+      "id": "customer-enquiry-submission",
+      "keywords": [
+        "how can customers submit transport enquiries", "how do i submit a transport enquiry", "submit transport enquiry",
+        "போக்குவரத்து விசாரணையை எப்படி சமர்ப்பிப்பது", "விசாரணையை எப்படி பதிவு செய்வது", "போக்குவரத்து விசாரணை அனுப்புவது எப்படி",
+        "customers transport enquiry eppadi submit", "transport enquiry eppadi submit pannalaam", "enquiry eppadi register pannuradhu"
+      ],
+      "answer": "Start a transport enquiry in this chat. The assistant asks for your contact and shipment details one question at a time, shows you a summary to confirm, and saves the confirmed enquiry for the operations team to review.",
+      "answerTa": "இந்த உரையாடலில் போக்குவரத்து விசாரணையைத் தொடங்குங்கள். உங்கள் தொடர்பு மற்றும் சரக்கு விவரங்களை உதவியாளர் ஒவ்வொன்றாகக் கேட்பார். உறுதிப்படுத்துவதற்காக விவரச் சுருக்கம் காட்டப்பட்டு, நீங்கள் உறுதிசெய்த பின் செயல்பாட்டுக் குழு பரிசீலிக்க விசாரணை சேமிக்கப்படும்.",
+      "answerTanglish": "Indha chat-la transport enquiry start pannunga. Assistant unga contact and shipment details-a one question at a time kekkum; confirm panna summary kaattum. Neenga confirm pannina enquiry operations team review-kkaaga save aagum."
+    },
+    {
+      "id": "customer-enquiry-handling",
+      "keywords": [
+        "how are customer enquiries handled", "what happens after i submit an enquiry", "how does the company handle leads",
+        "வாடிக்கையாளர் விசாரணைகள் எவ்வாறு கையாளப்படுகின்றன", "விசாரணையை சமர்ப்பித்த பிறகு என்ன நடக்கும்", "விசாரணையை யார் கவனிப்பார்கள்",
+        "customer enquiry eppadi handle pannuvanga", "enquiry submit pannina apram enna nadakkum", "leads-a yaar follow up pannuvanga"
+      ],
+      "answer": "A confirmed customer enquiry is saved as a lead for the operations team to review and follow up. Staff may track and assign leads internally. The team will review your route and shipment details before confirming an official quote, vehicle availability, or schedule; the chatbot does not invent or guarantee these.",
+      "answerTa": "உறுதிசெய்யப்பட்ட வாடிக்கையாளர் விசாரணை, செயல்பாட்டுக் குழு பரிசீலித்து தொடர்ந்து தொடர்புகொள்வதற்காக லீடாகச் சேமிக்கப்படும். பணியாளர்கள் லீட்களை உள்நாட்டில் கண்காணித்து ஒதுக்கலாம். அதிகாரப்பூர்வ விலை, வாகன இருப்பு அல்லது அட்டவணையை உறுதிப்படுத்துவதற்கு முன் குழு உங்கள் வழித்தடம் மற்றும் சரக்கு விவரங்களைப் பரிசீலிக்கும்; chatbot இவற்றைக் கற்பனை செய்து கூறவோ உறுதியளிக்கவோ முடியாது.",
+      "answerTanglish": "Confirm aana customer enquiry, operations team review panni follow up panna lead-a save aagum. Staff leads-a internal-a track and assign pannalaam. Official quote, vehicle availability, schedule confirm panna munnaadi unga route and shipment details-a team review pannuvanga; chatbot idhellam invent pannavo guarantee pannavo maattadhu."
+    },
+    {
+      "id": "fleet-partner-registration",
+      "keywords": [
+        "how can fleet partners register", "how do i register as a fleet partner", "fleet partner registration process",
+        "வாகன கூட்டாளியாக எப்படி பதிவு செய்வது", "ஃப்ளீட் கூட்டாளர் பதிவு செய்வது எப்படி", "வாகன உரிமையாளர் பதிவு",
+        "fleet partners eppadi register", "fleet partner-a eppadi register pannalaam", "lorry owner eppadi register"
+      ],
+      "answer": "Choose the fleet partner enquiry option in this chat. The assistant collects the requested partner and vehicle details one question at a time, shows them for your confirmation, and saves the confirmed enquiry for the fleet operations team to review.",
+      "answerTa": "இந்த உரையாடலில் வாகன கூட்டாளர் விசாரணை விருப்பத்தைத் தேர்ந்தெடுக்கவும். கூட்டாளர் மற்றும் வாகன விவரங்களை உதவியாளர் ஒவ்வொன்றாகக் கேட்டு, உறுதிப்படுத்துவதற்காகக் காட்டுவார். நீங்கள் உறுதிசெய்த பின், வாகன செயல்பாட்டுக் குழு பரிசீலிக்க விசாரணை சேமிக்கப்படும்.",
+      "answerTanglish": "Indha chat-la fleet partner enquiry option select pannunga. Assistant partner and vehicle details-a one question at a time collect panni, confirm panna kaattum. Neenga confirm pannina enquiry fleet operations team review-kkaaga save aagum."
+    },
+    {
+      "id": "staff-role",
+      "keywords": [
+        "what is the role of staff", "what do employees do", "what can staff manage", "employee role", "intern role",
+        "பணியாளர்களின் பங்கு என்ன", "ஊழியர்கள் என்ன செய்கிறார்கள்", "பணியாளர்கள் என்ன நிர்வகிக்கிறார்கள்",
+        "staff-oda role enna", "employees enna pannuvanga", "staff enna manage pannuvanga"
+      ],
+      "answer": "Internal staff workflow: employees and interns work with their assigned leads, tasks, and activity logs. They can add leads assigned to themselves, update task status, and record daily activity. These are internal CRM permissions, not customer-facing services.",
+      "answerTa": "உள்நாட்டு பணியாளர் செயல்முறை: ஊழியர்களும் பயிற்சியாளர்களும் தங்களுக்கு ஒதுக்கப்பட்ட லீட்கள், பணிகள் மற்றும் செயல்பாட்டு பதிவுகளுடன் பணிபுரிவார்கள். தங்களுக்கு ஒதுக்கப்பட்ட லீட்களைச் சேர்க்கவும், பணியின் நிலையைப் புதுப்பிக்கவும், தினசரி செயல்பாட்டைப் பதிவு செய்யவும் முடியும். இவை உள்நாட்டு CRM அனுமதிகள்; வாடிக்கையாளர் சேவைகள் அல்ல.",
+      "answerTanglish": "Internal staff workflow: employees and interns avangalukku assign aana leads, tasks, activity logs-oda work pannuvanga. Thangalukku assign aana leads add pannalaam, task status update pannalaam, daily activity log pannalaam. Idhu internal CRM permissions; customer services illa."
+    },
+    {
+      "id": "admin-role",
+      "keywords": [
+        "what does the admin manage", "what can an admin do", "admin dashboard role", "admin user management",
+        "நிர்வாகி என்ன நிர்வகிக்கிறார்", "நிர்வாகி என்ன செய்யலாம்", "நிர்வாக டாஷ்போர்டு",
+        "admin enna manage pannuvanga", "admin enna pannalaam", "admin dashboard-la enna irukku"
+      ],
+      "answer": "Internal administrator workflow: the admin dashboard provides an overview of company CRM activity. Administrators manage user accounts, assign leads and tasks, and oversee records and staff activity logs. These are internal management functions, not customer-facing transport services.",
+      "answerTa": "உள்நாட்டு நிர்வாக செயல்முறை: நிர்வாக டாஷ்போர்டு நிறுவன CRM செயல்பாடுகளின் மேலோட்டத்தை வழங்குகிறது. நிர்வாகிகள் பயனர் கணக்குகளை நிர்வகித்து, லீட்கள் மற்றும் பணிகளை ஒதுக்கி, பதிவுகள் மற்றும் பணியாளர் தினசரி செயல்பாடுகளை மேற்பார்வையிடுவார்கள். இவை உள்நாட்டு நிர்வாகப் பணிகள்; வாடிக்கையாளர்களுக்கான போக்குவரத்து சேவைகள் அல்ல.",
+      "answerTanglish": "Internal admin workflow: admin dashboard company CRM activity-oda overview kaattum. Admin user accounts manage panni, leads and tasks assign panni, records and staff daily activity logs-a oversee pannuvanga. Idhellam internal management functions; customer transport services illa."
+    },
+    {
       "id": "about",
       "keywords": [
         "who are you", "about daily haulage", "what is daily haulage", "company", "services", "what do you do", "help",
