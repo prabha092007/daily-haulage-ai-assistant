@@ -121,7 +121,14 @@ const els = {
   leadDetailsGrid: document.getElementById('leadDetailsGrid'),
   leadNoteForm: document.getElementById('leadNoteForm'),
   leadNoteInput: document.getElementById('leadNoteInput'),
-  leadNotesList: document.getElementById('leadNotesList')
+  leadNotesList: document.getElementById('leadNotesList'),
+  welcomeShowcase: document.getElementById('welcomeShowcase'),
+  welcomeVoiceCta: document.getElementById('welcomeVoiceCta'),
+  welcomeActionCards: document.querySelectorAll('.welcome-action-card'),
+  langPills: document.querySelectorAll('.lang-pill'),
+  chatViewport: document.querySelector('.chat-viewport-wrap'),
+  scrollBottomBtn: document.getElementById('scrollBottomBtn'),
+  clearChatBtn: document.getElementById('clearChatBtn')
 };
 
 const avatar = new window.DailyHaulageAvatar.AvatarController({
@@ -217,15 +224,71 @@ async function apiJson(url, options = {}) {
   return data;
 }
 
-function appendMessage(role, content) {
-  const div = document.createElement('div');
-  div.className = `msg msg-${role}`;
-  div.innerHTML = role === 'assistant' ? formatMessageHtml(content) : escapeHtml(content);
-  els.chatMessages.appendChild(div);
-  els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+function formatMessageTime(isoOrDate) {
+  try {
+    const dt = isoOrDate ? new Date(isoOrDate) : new Date();
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function updateWelcomeShowcaseVisibility() {
+  if (!els.welcomeShowcase) return;
+  const hasUserMessages = els.chatMessages.querySelectorAll('.msg-user').length > 0;
+  const totalMessages = els.chatMessages.querySelectorAll('.msg').length;
+  els.welcomeShowcase.hidden = hasUserMessages || totalMessages > 1;
+}
+
+function updateScrollBottomButton() {
+  const scroller = els.chatViewport || els.chatMessages;
+  if (!els.scrollBottomBtn || !scroller) return;
+  const distanceFromBottom =
+    scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  els.scrollBottomBtn.hidden = distanceFromBottom < 80;
+}
+
+function appendMessage(role, content, timestamp = null) {
+  const row = document.createElement('div');
+  row.className = `msg-row msg-row-${role}`;
+
+  const bubble = document.createElement('div');
+  bubble.className = `msg msg-${role}`;
+  bubble.innerHTML = role === 'assistant' ? formatMessageHtml(content) : escapeHtml(content);
+
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  const timeText = formatMessageTime(timestamp);
+  const senderLabel = role === 'assistant' ? 'Daily Haulage AI' : 'You';
+  const labelSpan = document.createElement('span');
+  labelSpan.textContent = timeText ? `${senderLabel} · ${timeText}` : senderLabel;
+  meta.appendChild(labelSpan);
+
   if (role === 'assistant') {
+    const speakBtn = document.createElement('button');
+    speakBtn.type = 'button';
+    speakBtn.className = 'msg-speak-mini';
+    speakBtn.title = 'Listen to this reply';
+    speakBtn.setAttribute('aria-label', 'Listen to this reply');
+    speakBtn.textContent = 'Listen';
+    speakBtn.addEventListener('click', () => {
+      speakTextWithAvatar(String(content || ''), state.activeLanguage);
+    });
+    meta.appendChild(speakBtn);
     state.lastAssistantReply = String(content || '');
   }
+
+  row.append(bubble, meta);
+  els.chatMessages.appendChild(row);
+  updateWelcomeShowcaseVisibility();
+  const scroller = els.chatViewport || els.chatMessages;
+  if (els.welcomeShowcase && !els.welcomeShowcase.hidden) {
+    scroller.scrollTop = 0;
+  } else {
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+  updateScrollBottomButton();
 }
 
 function renderQuickReplies(items = []) {
@@ -291,6 +354,13 @@ function updateLanguageUI(language, preference) {
     if (els.languageSelect) {
       els.languageSelect.value = preference;
     }
+    if (els.langPills) {
+      for (const pill of els.langPills) {
+        const isActive = pill.dataset.langPref === preference;
+        pill.classList.toggle('active', isActive);
+        pill.setAttribute('aria-pressed', String(isActive));
+      }
+    }
     try {
       localStorage.setItem(STORAGE_KEYS.LANG_PREF, preference);
     } catch {
@@ -330,8 +400,7 @@ async function restoreOrStartConversation() {
     localStorage.removeItem('dh_chat_guest_capability');
     const savedPref = localStorage.getItem(STORAGE_KEYS.LANG_PREF);
     if (savedPref && ['auto', 'en', 'ta'].includes(savedPref)) {
-      state.languagePreference = savedPref;
-      if (els.languageSelect) els.languageSelect.value = savedPref;
+      updateLanguageUI(null, savedPref);
     }
     savedSessionId = localStorage.getItem(STORAGE_KEYS.SESSION_ID);
   } catch {
@@ -350,11 +419,12 @@ async function restoreOrStartConversation() {
         state.sessionId = data.sessionId;
         els.chatMessages.innerHTML = '';
         for (const msg of data.history || []) {
-          appendMessage(msg.role, msg.content);
+          appendMessage(msg.role, msg.content, msg.timestamp);
         }
         renderQuickReplies(data.quickReplies || []);
         updateProgressUI(data);
         updateLanguageUI(data.language || 'en', data.languagePreference || state.languagePreference);
+        updateWelcomeShowcaseVisibility();
         avatar.setState('IDLE');
         return;
       }
@@ -373,6 +443,7 @@ async function startNewConversation() {
     stopSpeaking();
     persistSessionId(null);
     els.chatMessages.innerHTML = '';
+    updateWelcomeShowcaseVisibility();
     setSendingState(true);
     avatar.setState('PROCESSING', 'Connecting to Daily Haulage AI Assistant...');
     if (wasGuest && previousSessionId) {
@@ -1305,7 +1376,10 @@ async function initAvatarInteractions() {
 if (els.languageSelect) {
   els.languageSelect.addEventListener('change', async () => {
     const nextPref = els.languageSelect.value;
-    updateLanguageUI(nextPref === 'ta' ? 'ta' : nextPref === 'en' ? 'en' : state.activeLanguage, nextPref);
+    updateLanguageUI(nextPref === 'ta' ? 'ta' : 'en', nextPref);
+    if (nextPref === 'auto' && els.detectedLangBadge) {
+      els.detectedLangBadge.textContent = 'Auto · EN / தமிழ்';
+    }
     if (state.sessionId) {
       try {
         const res = await apiJson('/api/chat/language', {
@@ -1313,7 +1387,10 @@ if (els.languageSelect) {
           headers: chatHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ sessionId: state.sessionId, languagePreference: nextPref })
         });
-        updateLanguageUI(res.language, res.languagePreference);
+        updateLanguageUI(res.languagePreference === 'auto' ? null : res.language, res.languagePreference);
+        if (res.languagePreference === 'auto' && els.detectedLangBadge) {
+          els.detectedLangBadge.textContent = 'Auto · EN / தமிழ்';
+        }
       } catch {
         // non-blocking
       }
@@ -1325,6 +1402,56 @@ if (els.languageSelect) {
 els.chatForm.addEventListener('submit', () => {
   if (els.voiceTranscriptNotice) els.voiceTranscriptNotice.hidden = true;
 });
+
+// Welcome showcase quick-start cards & voice CTA
+for (const card of els.welcomeActionCards || []) {
+  card.addEventListener('click', () => {
+    const promptText = card.dataset.prompt;
+    if (promptText) sendMessage(promptText);
+  });
+}
+
+if (els.welcomeVoiceCta) {
+  els.welcomeVoiceCta.addEventListener('click', () => {
+    if (els.voiceListenBtn && !els.voiceListenBtn.disabled) {
+      els.voiceListenBtn.click();
+    } else if (els.chatInput) {
+      els.chatInput.focus();
+    }
+  });
+}
+
+// Header quick language pills synced with languageSelect
+for (const pill of els.langPills || []) {
+  pill.addEventListener('click', () => {
+    const nextPref = pill.dataset.langPref;
+    if (!nextPref || !els.languageSelect) return;
+    els.languageSelect.value = nextPref;
+    els.languageSelect.dispatchEvent(new Event('change'));
+  });
+}
+
+// Scroll-to-latest pill for long conversations
+const chatScroller = els.chatViewport || els.chatMessages;
+if (chatScroller) {
+  chatScroller.addEventListener('scroll', updateScrollBottomButton, { passive: true });
+}
+if (els.scrollBottomBtn && chatScroller) {
+  els.scrollBottomBtn.addEventListener('click', () => {
+    chatScroller.scrollTo({ top: chatScroller.scrollHeight, behavior: 'smooth' });
+  });
+}
+
+// Clear conversation action with confirmation when messages exist
+if (els.clearChatBtn) {
+  els.clearChatBtn.addEventListener('click', async () => {
+    const hasUserTurns = els.chatMessages.querySelectorAll('.msg-user').length > 0;
+    if (hasUserTurns && !window.confirm('Clear this conversation and start a fresh Daily Haulage chat?')) {
+      return;
+    }
+    await startNewConversation();
+  });
+}
 
 // Boot Application & Dismiss Loading Screen
 (async () => {
