@@ -431,7 +431,7 @@ class ChatbotEngine {
     }
   }
 
-  createSession(existingId, languagePreference = 'auto') {
+  createSession(existingId, languagePreference = 'auto', ownerId = null, guestCapability = null) {
     const id = existingId || crypto.randomUUID();
     const pref = lang.normalizePreference(languagePreference);
     const session = {
@@ -440,6 +440,11 @@ class ChatbotEngine {
       updatedAt: new Date().toISOString(),
       mode: 'idle',
       stepIndex: 0,
+      ownerId: ownerId || null,
+      guestCapabilityHash: guestCapability ? guestCapability.hash : null,
+      guestCapabilityCreatedAt: guestCapability ? guestCapability.createdAt : null,
+      guestCapabilityExpiresAt: guestCapability ? guestCapability.expiresAt : null,
+      guestCapabilityRevokedAt: null,
       languagePreference: pref,
       language: pref === 'ta' ? 'ta' : 'en',
       draft: {},
@@ -467,8 +472,20 @@ class ChatbotEngine {
     return null;
   }
 
-  setSessionLanguage(sessionId, languagePreference) {
-    const session = this.getSession(sessionId) || this.createSession(sessionId, languagePreference);
+  revokeGuestCapability(session) {
+    if (!session || session.ownerId || !session.guestCapabilityHash || session.guestCapabilityRevokedAt) {
+      return false;
+    }
+    session.guestCapabilityHash = null;
+    session.guestCapabilityRevokedAt = new Date().toISOString();
+    session.updatedAt = session.guestCapabilityRevokedAt;
+    this._persistSession(session);
+    return true;
+  }
+
+  setSessionLanguage(sessionId, languagePreference, ownerId = null, guestCapability = null) {
+    const session = this.getSession(sessionId) ||
+      this.createSession(sessionId, languagePreference, ownerId, guestCapability);
     const pref = lang.normalizePreference(languagePreference);
     session.languagePreference = pref;
     if (pref === 'en') session.language = 'en';
@@ -498,9 +515,10 @@ class ChatbotEngine {
     }));
   }
 
-  getWelcomePayload(sessionId, languagePreference = 'auto') {
+  getWelcomePayload(sessionId, languagePreference = 'auto', ownerId = null, guestCapability = null) {
     const existing = sessionId ? this.getSession(sessionId) : null;
-    const session = existing || this.createSession(sessionId, languagePreference);
+    const session = existing ||
+      this.createSession(sessionId, languagePreference, ownerId, guestCapability);
     if (languagePreference && languagePreference !== 'auto') {
       session.languagePreference = lang.normalizePreference(languagePreference);
       session.language = session.languagePreference === 'ta' ? 'ta' : 'en';
@@ -530,7 +548,12 @@ class ChatbotEngine {
   }
 
   async handleMessage(sessionId, rawMessage, options = {}) {
-    const session = this.getSession(sessionId) || this.createSession(sessionId, options.languagePreference || 'auto');
+    const session = this.getSession(sessionId) || this.createSession(
+      sessionId,
+      options.languagePreference || 'auto',
+      options.ownerId,
+      options.guestCapability
+    );
     if (options.languagePreference !== undefined) {
       session.languagePreference = lang.normalizePreference(options.languagePreference);
     }

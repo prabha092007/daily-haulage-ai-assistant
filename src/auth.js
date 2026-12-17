@@ -116,7 +116,7 @@ class AuthSessionStore {
     return { ok: true, statusCode: 200, token, user, expiresAt };
   }
 
-  authenticateHeader(authHeader) {
+  _getAuthenticatedToken(authHeader) {
     const raw = String(authHeader || '').trim();
     if (!raw.toLowerCase().startsWith('bearer ')) return null;
     const token = raw.slice(7).trim();
@@ -129,6 +129,17 @@ class AuthSessionStore {
       this._persistSessions();
       return null;
     }
+    return { tokenHash, entry };
+  }
+
+  getSessionIdentity(authHeader) {
+    return this._getAuthenticatedToken(authHeader)?.tokenHash || null;
+  }
+
+  authenticateHeader(authHeader) {
+    const authenticated = this._getAuthenticatedToken(authHeader);
+    if (!authenticated) return null;
+    const { entry } = authenticated;
     return { email: entry.email, role: entry.role, authenticatedAt: entry.authenticatedAt };
   }
 

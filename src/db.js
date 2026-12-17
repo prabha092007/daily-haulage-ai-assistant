@@ -2,6 +2,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validateIndianMobile, validateOptionalEmail, LEAD_STATUSES } = require('./validation');
 
+const APPLICATION_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_DATA_DIR = path.join(APPLICATION_ROOT, 'data');
+
+function isWithinDirectory(parent, candidate) {
+  const relative = path.relative(parent, candidate);
+  return relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function resolveDataDir(configuredPath) {
+  if (configuredPath === undefined || configuredPath === null || configuredPath === '') {
+    return DEFAULT_DATA_DIR;
+  }
+  if (typeof configuredPath !== 'string' || configuredPath !== configuredPath.trim()) {
+    throw new Error('DATA_DIR must be an absolute path without leading or trailing whitespace.');
+  }
+  if (!path.isAbsolute(configuredPath)) {
+    throw new Error('DATA_DIR must be an absolute path.');
+  }
+
+  const resolvedPath = path.resolve(configuredPath);
+  if (resolvedPath === path.parse(resolvedPath).root) {
+    throw new Error('DATA_DIR must not point to a filesystem root.');
+  }
+  if (isWithinDirectory(APPLICATION_ROOT, resolvedPath)) {
+    throw new Error('DATA_DIR must be outside the application directory to keep persistent storage separate from bundled files.');
+  }
+  return resolvedPath;
+}
+
 const CUSTOMER_LEAD_COLUMNS = [
   'Lead ID',
   'Enquiry Date',
@@ -68,7 +98,10 @@ function isAllowedPartnerStatusTransition(currentStatus, nextStatus) {
 
 class LeadDatabase {
   constructor(options = {}) {
-    this.dataDir = options.dataDir || path.join(__dirname, '..', 'data');
+    const configuredDataDir = options.dataDir === undefined ? process.env.DATA_DIR : options.dataDir;
+    this._usesCustomDataDir = typeof configuredDataDir === 'string' && configuredDataDir.length > 0;
+    this.dataDir = resolveDataDir(configuredDataDir);
+    this._prepareDataDirectory();
     this.leadsFile = path.join(this.dataDir, 'customer_leads.json');
     this.partnersFile = path.join(this.dataDir, 'fleet_partner_enquiries.json');
     this.alertsFile = path.join(this.dataDir, 'management_alerts.json');
@@ -85,10 +118,27 @@ class LeadDatabase {
     this._loadPersistedIntegration();
   }
 
-  _ensureDataFiles() {
-    if (!fs.existsSync(this.dataDir)) {
+  _prepareDataDirectory() {
+    try {
       fs.mkdirSync(this.dataDir, { recursive: true });
+      if (this._usesCustomDataDir) {
+        this.dataDir = fs.realpathSync(this.dataDir);
+        resolveDataDir(this.dataDir);
+      }
+      fs.accessSync(this.dataDir, fs.constants.R_OK | fs.constants.W_OK);
+    } catch (err) {
+      if (err.message && err.message.startsWith('DATA_DIR ')) {
+        throw err;
+      }
+      const location = this._usesCustomDataDir ? 'DATA_DIR' : 'the local data directory';
+      throw new Error(
+        `Unable to prepare ${location} (${err.code || 'filesystem error'}). ` +
+        'Ensure it is a directory with read and write permissions.'
+      );
     }
+  }
+
+  _ensureDataFiles() {
     for (const file of [
       this.leadsFile,
       this.partnersFile,
@@ -97,8 +147,14 @@ class LeadDatabase {
       this.syncQueueFile,
       this.auditLogsFile
     ]) {
-      if (!fs.existsSync(file)) {
-        fs.writeFileSync(file, '[]\n', 'utf8');
+      try {
+        fs.writeFileSync(file, '[]\n', { encoding: 'utf8', flag: 'wx' });
+      } catch (err) {
+        if (err.code === 'EEXIST') continue;
+        throw new Error(
+          `Unable to create missing storage file "${path.basename(file)}" ` +
+          `(${err.code || 'filesystem error'}). Check DATA_DIR permissions.`
+        );
       }
     }
   }
@@ -244,6 +300,11 @@ class LeadDatabase {
       updatedAt: session.updatedAt,
       mode: session.mode,
       stepIndex: session.stepIndex,
+      ownerId: session.ownerId || null,
+      guestCapabilityHash: session.guestCapabilityHash || null,
+      guestCapabilityCreatedAt: session.guestCapabilityCreatedAt || null,
+      guestCapabilityExpiresAt: session.guestCapabilityExpiresAt || null,
+      guestCapabilityRevokedAt: session.guestCapabilityRevokedAt || null,
       languagePreference: session.languagePreference || 'auto',
       language: session.language || 'en',
       draft: { ...(session.draft || {}) },
@@ -848,6 +909,7 @@ class LeadDatabase {
 
 module.exports = {
   LeadDatabase,
+  resolveDataDir,
   CUSTOMER_LEAD_COLUMNS,
   FLEET_PARTNER_COLUMNS,
   PARTNER_VERIFICATION_STATUSES,

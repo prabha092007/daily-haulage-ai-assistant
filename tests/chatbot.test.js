@@ -5,10 +5,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { LeadDatabase, CUSTOMER_LEAD_COLUMNS, FLEET_PARTNER_COLUMNS } = require('../src/db');
+const { LeadDatabase, resolveDataDir, CUSTOMER_LEAD_COLUMNS, FLEET_PARTNER_COLUMNS } = require('../src/db');
 const { ChatbotEngine } = require('../src/chatbot');
+const { AgentAssistant } = require('../src/agent');
 const { computeAnalytics, exportAnalyticsCsv } = require('../src/analytics');
-const { AuthSessionStore } = require('../src/auth');
+const { AuthSessionStore, hashToken } = require('../src/auth');
 const { createServer } = require('../server');
 
 const TEST_PASSCODES = Object.freeze({
@@ -274,7 +275,11 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
       const req = Readable.from(payload ? [payload] : []);
       req.method = method;
       req.url = url;
-      req.headers = { host: 'localhost:3000', ...extraHeaders };
+      const defaultHeaders = { host: 'localhost:3000' };
+      if (method === 'POST' && url.startsWith('/api/chat/')) {
+        defaultHeaders.origin = 'http://localhost:3000';
+      }
+      req.headers = { ...defaultHeaders, ...extraHeaders };
 
       const chunks = [];
       let statusCode = 200;
@@ -355,7 +360,12 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
     assert.match(htmlRes.body, /value="en"/);
     assert.match(htmlRes.body, /value="ta"/);
 
-    const sessionRes = await invoke('GET', `/api/chat/session/${encodeURIComponent(welcome.sessionId)}`);
+    const setCookieHeader = String(welcomeRes.headers['Set-Cookie'] || '');
+    const guestCookiePair = setCookieHeader.split(';')[0];
+    assert.match(guestCookiePair, /^dh_guest=/);
+
+    const guestHeaders = { cookie: guestCookiePair };
+    const sessionRes = await invoke('GET', `/api/chat/session/${encodeURIComponent(welcome.sessionId)}`, null, guestHeaders);
     assert.equal(sessionRes.statusCode, 200);
     const sessionData = JSON.parse(sessionRes.body);
     assert.equal(sessionData.sessionId, welcome.sessionId);
@@ -364,9 +374,386 @@ test('6. HTTP handler serves UI, API routes, and CSV exports cleanly', async () 
     const langRes = await invoke('POST', '/api/chat/language', {
       sessionId: welcome.sessionId,
       languagePreference: 'ta'
-    });
+    }, guestHeaders);
     assert.equal(langRes.statusCode, 200);
     assert.equal(JSON.parse(langRes.body).language, 'ta');
+
+    // Step 4F: Frontend must rely on HttpOnly cookies rather than localStorage guest capabilities
+    const appJsRes = await invoke('GET', '/app.js');
+    assert.equal(appJsRes.statusCode, 200);
+    assert.equal(appJsRes.body.includes('X-Guest-Capability'), false);
+    assert.match(appJsRes.body, /credentials:\s*'same-origin'/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('6a. Chat sessions use HttpOnly SameSite cookies, hashed storage, and strict owner/guest isolation', async () => {
+  const { Readable } = require('node:stream');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-chat-auth-'));
+  const db = new LeadDatabase({ dataDir: tmpDir });
+  const chatbot = new ChatbotEngine(db);
+  const auth = createTestAuth(db);
+  const { handler } = createServer({ db, chatbot, auth });
+
+  function invoke(method, url, bodyObj = null, extraHeaders = {}, options = {}) {
+    return new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : '';
+      const req = Readable.from(payload ? [payload] : []);
+      req.method = method;
+      req.url = url;
+      const defaultHeaders = { host: 'localhost:3000' };
+      if (method === 'POST' && url.startsWith('/api/chat/') && !options.omitOrigin) {
+        defaultHeaders.origin = options.https ? 'https://localhost:3000' : 'http://localhost:3000';
+      }
+      if (options.https) {
+        defaultHeaders['x-forwarded-proto'] = 'https';
+      }
+      req.headers = { ...defaultHeaders, ...extraHeaders };
+      const chunks = [];
+      let statusCode = 200;
+      let headers = {};
+      const res = {
+        writeHead(code, hdrs = {}) {
+          statusCode = code;
+          headers = hdrs;
+        },
+        end(data) {
+          if (data) chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(String(data)));
+          resolve({ statusCode, headers, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      };
+      Promise.resolve(handler(req, res)).catch(reject);
+    });
+  }
+
+  try {
+    const guestWelcomeRes = await invoke('POST', '/api/chat/welcome', { languagePreference: 'en' });
+    assert.equal(guestWelcomeRes.statusCode, 200);
+    const guestWelcome = JSON.parse(guestWelcomeRes.body);
+    assert.ok(guestWelcome.sessionId);
+    assert.equal(guestWelcome.guestCapability, undefined);
+
+    const setCookie = String(guestWelcomeRes.headers['Set-Cookie'] || '');
+    assert.match(setCookie, /^dh_guest=[^;]+\.[a-f0-9]{64}; HttpOnly; SameSite=Strict; Path=\/api\/chat; Max-Age=86400$/i);
+    assert.equal(setCookie.includes('; Secure'), false);
+    const guestCookiePair = setCookie.split(';')[0];
+    const rawCap = guestCookiePair.split('.')[1];
+
+    // HTTPS requests must include Secure cookie flag
+    const httpsWelcomeRes = await invoke('POST', '/api/chat/welcome', { languagePreference: 'en' }, {}, { https: true });
+    assert.equal(httpsWelcomeRes.statusCode, 200);
+    assert.match(String(httpsWelcomeRes.headers['Set-Cookie'] || ''), /; Secure$/);
+
+    const savedGuestSession = db.getConversation(guestWelcome.sessionId);
+    assert.equal(savedGuestSession.guestCapabilityHash, hashToken(rawCap));
+    assert.ok(savedGuestSession.guestCapabilityCreatedAt);
+    assert.ok(savedGuestSession.guestCapabilityExpiresAt);
+    assert.equal(Object.hasOwn(savedGuestSession, 'guestCapability'), false);
+
+    // Anonymous requests without dh_guest cookie must fail closed without leaking data
+    const anonymousHistory = await invoke('GET', `/api/chat/session/${guestWelcome.sessionId}`);
+    const anonymousMessage = await invoke('POST', '/api/chat/message', {
+      sessionId: guestWelcome.sessionId,
+      message: 'What services does the company provide?',
+      languagePreference: 'en'
+    });
+    const anonymousLanguage = await invoke('POST', '/api/chat/language', {
+      sessionId: guestWelcome.sessionId,
+      languagePreference: 'ta'
+    });
+    const anonymousWelcome = await invoke('POST', '/api/chat/welcome', {
+      sessionId: guestWelcome.sessionId
+    });
+    for (const response of [anonymousHistory, anonymousMessage, anonymousLanguage, anonymousWelcome]) {
+      assert.equal(response.statusCode, 404);
+      assert.equal(response.body.includes('draft'), false);
+      assert.equal(response.body.includes('history'), false);
+    }
+    assert.equal(chatbot.getSession(guestWelcome.sessionId).languagePreference, 'en');
+
+    // Cross-user / forged cookie attempts rejected
+    const otherUserToken = auth.login('other@dailyhaulage.example', TEST_PASSCODES.admin).token;
+    const otherUserHeaders = { authorization: `Bearer ${otherUserToken}` };
+    const authenticatedGuestAccess = await invoke(
+      'GET',
+      `/api/chat/session/${guestWelcome.sessionId}`,
+      null,
+      { ...otherUserHeaders, cookie: guestCookiePair }
+    );
+    assert.equal(authenticatedGuestAccess.statusCode, 404);
+    const invalidCapabilityAccess = await invoke(
+      'GET',
+      `/api/chat/session/${guestWelcome.sessionId}`,
+      null,
+      { cookie: `dh_guest=${guestWelcome.sessionId}.${'0'.repeat(64)}` }
+    );
+    assert.equal(invalidCapabilityAccess.statusCode, 404);
+
+    // Valid guest cookie allows session restore, reload after memory clear, language update, and bilingual chat
+    const guestHeaders = { cookie: guestCookiePair };
+    const guestHistory = await invoke(
+      'GET',
+      `/api/chat/session/${guestWelcome.sessionId}`,
+      null,
+      guestHeaders
+    );
+    assert.equal(guestHistory.statusCode, 200);
+    assert.equal(Object.hasOwn(JSON.parse(guestHistory.body), 'guestCapabilityHash'), false);
+    const authorizedGuestWelcome = await invoke('POST', '/api/chat/welcome', {
+      sessionId: guestWelcome.sessionId
+    }, guestHeaders);
+    assert.equal(authorizedGuestWelcome.statusCode, 200);
+    assert.equal(JSON.parse(authorizedGuestWelcome.body).guestCapability, undefined);
+
+    chatbot.sessions.clear();
+    const persistedGuestHistory = await invoke(
+      'GET',
+      `/api/chat/session/${guestWelcome.sessionId}`,
+      null,
+      guestHeaders
+    );
+    assert.equal(persistedGuestHistory.statusCode, 200);
+
+    const guestLanguage = await invoke('POST', '/api/chat/language', {
+      sessionId: guestWelcome.sessionId,
+      languagePreference: 'ta'
+    }, guestHeaders);
+    assert.equal(guestLanguage.statusCode, 200);
+    assert.equal(JSON.parse(guestLanguage.body).language, 'ta');
+
+    const faqCases = [
+      ['What services does the company provide?', 'en', 'en'],
+      ['நிறுவனம் என்ன சேவைகளை வழங்குகிறது?', 'ta', 'ta'],
+      ['Company enna services provide pannudhu?', 'auto', 'tanglish']
+    ];
+    for (const [message, languagePreference, expectedLanguage] of faqCases) {
+      const response = await invoke('POST', '/api/chat/message', {
+        sessionId: guestWelcome.sessionId,
+        message,
+        languagePreference
+      }, guestHeaders);
+      assert.equal(response.statusCode, 200);
+      const result = JSON.parse(response.body);
+      assert.ok(result.reply);
+      assert.equal(result.language, expectedLanguage);
+    }
+
+    // Authenticated owner session clears guest cookie and enforces cross-owner isolation
+    const ownerToken = auth.login('owner@dailyhaulage.example', TEST_PASSCODES.admin).token;
+    const ownerHeaders = { authorization: `Bearer ${ownerToken}` };
+    const ownerWelcomeRes = await invoke('POST', '/api/chat/welcome', {}, ownerHeaders);
+    assert.equal(ownerWelcomeRes.statusCode, 200);
+    assert.match(String(ownerWelcomeRes.headers['Set-Cookie'] || ''), /^dh_guest=;.*Max-Age=0/);
+    const ownerWelcome = JSON.parse(ownerWelcomeRes.body);
+    assert.equal(ownerWelcome.guestCapability, undefined);
+    const ownerRead = await invoke(
+      'GET',
+      `/api/chat/session/${ownerWelcome.sessionId}`,
+      null,
+      ownerHeaders
+    );
+    assert.equal(ownerRead.statusCode, 200);
+    const ownerMessage = await invoke('POST', '/api/chat/message', {
+      sessionId: ownerWelcome.sessionId,
+      message: 'What services does the company provide?',
+      languagePreference: 'en'
+    }, ownerHeaders);
+    assert.equal(ownerMessage.statusCode, 200);
+
+    const crossOwnerRead = await invoke(
+      'GET',
+      `/api/chat/session/${ownerWelcome.sessionId}`,
+      null,
+      otherUserHeaders
+    );
+    const crossOwnerWelcome = await invoke('POST', '/api/chat/welcome', {
+      sessionId: ownerWelcome.sessionId
+    }, otherUserHeaders);
+    const crossOwnerMessage = await invoke('POST', '/api/chat/message', {
+      sessionId: ownerWelcome.sessionId,
+      message: 'Continue',
+      languagePreference: 'en'
+    }, otherUserHeaders);
+    const crossOwnerLanguage = await invoke('POST', '/api/chat/language', {
+      sessionId: ownerWelcome.sessionId,
+      languagePreference: 'ta'
+    }, otherUserHeaders);
+    for (const response of [crossOwnerRead, crossOwnerWelcome, crossOwnerMessage, crossOwnerLanguage]) {
+      assert.equal(response.statusCode, 404);
+    }
+
+    const invalidId = 'not-a-session';
+    const invalidHistory = await invoke('GET', `/api/chat/session/${invalidId}`, null, guestHeaders);
+    const invalidMessage = await invoke('POST', '/api/chat/message', {
+      sessionId: invalidId,
+      message: 'hello'
+    }, guestHeaders);
+    const invalidLanguage = await invoke('POST', '/api/chat/language', {
+      sessionId: invalidId,
+      languagePreference: 'en'
+    }, guestHeaders);
+    const invalidWelcome = await invoke('POST', '/api/chat/welcome', {
+      sessionId: invalidId
+    }, guestHeaders);
+    assert.equal(invalidHistory.statusCode, 404);
+    assert.equal(invalidMessage.statusCode, 404);
+    assert.equal(invalidLanguage.statusCode, 404);
+    assert.equal(invalidWelcome.statusCode, 404);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('6b. Guest capability TTL is configurable and rejects expired capabilities and invalid TTLs', async () => {
+  const { Readable } = require('node:stream');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-chat-ttl-'));
+  const db = new LeadDatabase({ dataDir: tmpDir });
+  const auth = createTestAuth(db);
+
+  assert.throws(
+    () => createServer({ db, auth, guestCapabilityTtlMs: 0 }),
+    /GUEST_CAPABILITY_TTL_MS must be a positive safe integer/
+  );
+  assert.throws(
+    () => createServer({ db, auth, guestCapabilityTtlMs: -500 }),
+    /GUEST_CAPABILITY_TTL_MS must be a positive safe integer/
+  );
+  assert.throws(
+    () => createServer({ db, auth, guestCapabilityTtlMs: 'not-a-number' }),
+    /GUEST_CAPABILITY_TTL_MS must be a positive safe integer/
+  );
+
+  const { handler } = createServer({ db, auth, guestCapabilityTtlMs: 50 });
+
+  function invoke(method, url, bodyObj = null, extraHeaders = {}) {
+    return new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : '';
+      const req = Readable.from(payload ? [payload] : []);
+      req.method = method;
+      req.url = url;
+      req.headers = {
+        host: 'localhost:3000',
+        ...(method === 'POST' ? { origin: 'http://localhost:3000' } : {}),
+        ...extraHeaders
+      };
+      const chunks = [];
+      let statusCode = 200;
+      let headers = {};
+      const res = {
+        writeHead(code, hdrs = {}) { statusCode = code; headers = hdrs; },
+        end(data) {
+          if (data) chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(String(data)));
+          resolve({ statusCode, headers, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      };
+      Promise.resolve(handler(req, res)).catch(reject);
+    });
+  }
+
+  try {
+    const res = await invoke('POST', '/api/chat/welcome', {});
+    assert.equal(res.statusCode, 200);
+    const { sessionId } = JSON.parse(res.body);
+    const cookie = String(res.headers['Set-Cookie']).split(';')[0];
+
+    // Valid immediately
+    const okRead = await invoke('GET', `/api/chat/session/${sessionId}`, null, { cookie });
+    assert.equal(okRead.statusCode, 200);
+
+    // Wait past 50ms TTL -> capability expires
+    await new Promise((r) => setTimeout(r, 80));
+    const expiredRead = await invoke('GET', `/api/chat/session/${sessionId}`, null, { cookie });
+    const expiredMsg = await invoke('POST', '/api/chat/message', { sessionId, message: 'hi' }, { cookie });
+    assert.equal(expiredRead.statusCode, 404);
+    assert.equal(expiredMsg.statusCode, 404);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('6c. Guest capability revocation and CSRF origin protection work across requests and restarts', async () => {
+  const { Readable } = require('node:stream');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-chat-csrf-'));
+  const db = new LeadDatabase({ dataDir: tmpDir });
+  const chatbot = new ChatbotEngine(db);
+  const auth = createTestAuth(db);
+  const { handler } = createServer({ db, chatbot, auth });
+
+  function invoke(method, url, bodyObj = null, extraHeaders = {}, options = {}) {
+    return new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : '';
+      const req = Readable.from(payload ? [payload] : []);
+      req.method = method;
+      req.url = url;
+      const defaultHeaders = { host: 'localhost:3000' };
+      if (method === 'POST' && !options.omitOrigin) {
+        defaultHeaders.origin = 'http://localhost:3000';
+      }
+      req.headers = { ...defaultHeaders, ...extraHeaders };
+      const chunks = [];
+      let statusCode = 200;
+      let headers = {};
+      const res = {
+        writeHead(code, hdrs = {}) { statusCode = code; headers = hdrs; },
+        end(data) {
+          if (data) chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(String(data)));
+          resolve({ statusCode, headers, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      };
+      Promise.resolve(handler(req, res)).catch(reject);
+    });
+  }
+
+  try {
+    // 1. CSRF blocks POST /api/chat/* with missing origin, cross-site origin, or protocol mismatch
+    const missingOrigin = await invoke('POST', '/api/chat/welcome', {}, {}, { omitOrigin: true });
+    const crossOrigin = await invoke('POST', '/api/chat/welcome', {}, { origin: 'https://evil.example' });
+    const protoMismatch = await invoke('POST', '/api/chat/welcome', {}, { origin: 'https://localhost:3000' });
+    assert.equal(missingOrigin.statusCode, 403);
+    assert.equal(crossOrigin.statusCode, 403);
+    assert.equal(protoMismatch.statusCode, 403);
+
+    // Proxied HTTPS origin matches x-forwarded-host + x-forwarded-proto
+    const proxiedRes = await invoke(
+      'POST',
+      '/api/chat/welcome',
+      {},
+      { host: 'internal:10000', 'x-forwarded-host': 'daily-haulage.onrender.com', 'x-forwarded-proto': 'https', origin: 'https://daily-haulage.onrender.com' }
+    );
+    assert.equal(proxiedRes.statusCode, 200);
+    assert.match(String(proxiedRes.headers['Set-Cookie']), /; Secure$/);
+
+    // 2. Explicit guest capability revocation persists and blocks old cookie
+    const w1 = await invoke('POST', '/api/chat/welcome', {});
+    const s1 = JSON.parse(w1.body).sessionId;
+    const c1 = String(w1.headers['Set-Cookie']).split(';')[0];
+
+    const revokeRes = await invoke('POST', `/api/chat/session/${s1}/revoke`, {}, { cookie: c1 });
+    assert.equal(revokeRes.statusCode, 200);
+    assert.match(String(revokeRes.headers['Set-Cookie']), /^dh_guest=;.*Max-Age=0/);
+
+    const persistedRevoked = db.getConversation(s1);
+    assert.equal(persistedRevoked.guestCapabilityHash, null);
+    assert.ok(persistedRevoked.guestCapabilityRevokedAt);
+
+    // Clear in-memory cache to verify persistence across server restarts
+    chatbot.sessions.clear();
+    const afterRevokeRead = await invoke('GET', `/api/chat/session/${s1}`, null, { cookie: c1 });
+    const afterRevokeMsg = await invoke('POST', '/api/chat/message', { sessionId: s1, message: 'hi' }, { cookie: c1 });
+    assert.equal(afterRevokeRead.statusCode, 404);
+    assert.equal(afterRevokeMsg.statusCode, 404);
+
+    // 3. Starting a new guest chat automatically revokes the prior guest session
+    const w2 = await invoke('POST', '/api/chat/welcome', {});
+    const s2 = JSON.parse(w2.body).sessionId;
+    const c2 = String(w2.headers['Set-Cookie']).split(';')[0];
+    const w3 = await invoke('POST', '/api/chat/welcome', {}, { cookie: c2 });
+    assert.equal(w3.statusCode, 200);
+    const s3 = JSON.parse(w3.body).sessionId;
+    assert.notEqual(s3, s2);
+    assert.ok(db.getConversation(s2).guestCapabilityRevokedAt);
+    assert.equal((await invoke('GET', `/api/chat/session/${s2}`, null, { cookie: c2 })).statusCode, 404);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1338,6 +1725,102 @@ test('21. Company workflow FAQs answer in English, Tamil, and Tanglish without e
       assert.ok(item.answerTa);
       assert.ok(item.answerTanglish);
     }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('22. DATA_DIR defaults to local storage and creates missing custom storage outside the app directory', () => {
+  const expectedDefault = path.resolve(__dirname, '..', 'data');
+  assert.equal(resolveDataDir(undefined), expectedDefault);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-data-dir-'));
+  const customDir = path.join(tmpDir, 'persistent', 'runtime');
+  const previousDataDir = process.env.DATA_DIR;
+  try {
+    process.env.DATA_DIR = customDir;
+    const db = new LeadDatabase();
+    assert.equal(db.dataDir, fs.realpathSync(customDir));
+    for (const filename of [
+      'customer_leads.json',
+      'fleet_partner_enquiries.json',
+      'management_alerts.json',
+      'conversations.json',
+      'sync_queue.json',
+      'audit_logs.json'
+    ]) {
+      assert.equal(fs.readFileSync(path.join(customDir, filename), 'utf8'), '[]\n');
+    }
+    assert.equal(fs.existsSync(path.join(customDir, 'company-kb.json')), false);
+  } finally {
+    if (previousDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previousDataDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('23. DATA_DIR rejects relative, root, application-local, and unavailable storage paths', () => {
+  assert.throws(() => resolveDataDir('relative-storage'), /DATA_DIR must be an absolute path/);
+  assert.throws(
+    () => resolveDataDir(path.parse(path.resolve(os.tmpdir())).root),
+    /DATA_DIR must not point to a filesystem root/
+  );
+  assert.throws(
+    () => resolveDataDir(path.join(__dirname, '..', 'local-storage')),
+    /DATA_DIR must be outside the application directory/
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-data-dir-error-'));
+  try {
+    const blockerFile = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(blockerFile, 'test fixture\n', 'utf8');
+    assert.throws(
+      () => new LeadDatabase({ dataDir: path.join(blockerFile, 'runtime') }),
+      /Unable to prepare DATA_DIR/
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('24. Startup preserves existing custom-store files and keeps the bundled knowledge base available', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-data-dir-preserve-'));
+  const customDir = path.join(tmpDir, 'runtime');
+  fs.mkdirSync(customDir);
+  const existingFiles = {
+    'customer_leads.json': '[{"testMarker":"preserve-this-record"}]\n',
+    'fleet_partner_enquiries.json': '[]\n',
+    'management_alerts.json': '[]\n',
+    'conversations.json': '[]\n',
+    'sync_queue.json': '[]\n',
+    'audit_logs.json': '[]\n',
+    'auth_sessions.json': '[]\n',
+    'integration_settings.json': '{}\n'
+  };
+
+  try {
+    for (const [filename, contents] of Object.entries(existingFiles)) {
+      fs.writeFileSync(path.join(customDir, filename), contents, 'utf8');
+    }
+    const originalHashes = Object.keys(existingFiles).map((filename) => [
+      filename,
+      crypto.createHash('sha256').update(fs.readFileSync(path.join(customDir, filename))).digest('hex')
+    ]);
+
+    const db = new LeadDatabase({ dataDir: customDir });
+    const auth = createTestAuth(db);
+    const chatbot = new ChatbotEngine(db);
+    const agent = new AgentAssistant(db);
+    assert.equal(auth.dataDir, db.dataDir);
+    assert.equal(chatbot.kb.companyName, agent.kb.companyName);
+    assert.ok(chatbot.kb.faq.length > 0);
+    assert.equal(fs.existsSync(path.join(customDir, 'company-kb.json')), false);
+
+    const updatedHashes = Object.keys(existingFiles).map((filename) => [
+      filename,
+      crypto.createHash('sha256').update(fs.readFileSync(path.join(customDir, filename))).digest('hex')
+    ]);
+    assert.deepEqual(updatedHashes, originalHashes);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -199,7 +199,7 @@ function hideError() {
 async function apiJson(url, options = {}) {
   let res;
   try {
-    res = await fetch(url, options);
+    res = await fetch(url, { credentials: 'same-origin', ...options });
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
@@ -312,9 +312,22 @@ function persistSessionId(sessionId) {
   }
 }
 
+async function revokeGuestSessionById(sessionId) {
+  if (!sessionId) return;
+  try {
+    await fetch(`/api/chat/session/${encodeURIComponent(sessionId)}/revoke`, {
+      method: 'POST',
+      credentials: 'same-origin'
+    });
+  } catch {
+    // non-blocking
+  }
+}
+
 async function restoreOrStartConversation() {
   let savedSessionId = null;
   try {
+    localStorage.removeItem('dh_chat_guest_capability');
     const savedPref = localStorage.getItem(STORAGE_KEYS.LANG_PREF);
     if (savedPref && ['auto', 'en', 'ta'].includes(savedPref)) {
       state.languagePreference = savedPref;
@@ -327,7 +340,10 @@ async function restoreOrStartConversation() {
 
   if (savedSessionId) {
     try {
-      const res = await fetch(`/api/chat/session/${encodeURIComponent(savedSessionId)}`);
+      const res = await fetch(`/api/chat/session/${encodeURIComponent(savedSessionId)}`, {
+        credentials: 'same-origin',
+        headers: chatHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
         hideError();
@@ -351,15 +367,20 @@ async function restoreOrStartConversation() {
 }
 
 async function startNewConversation() {
+  const previousSessionId = state.sessionId;
+  const wasGuest = !state.staffToken;
   try {
     stopSpeaking();
     persistSessionId(null);
     els.chatMessages.innerHTML = '';
     setSendingState(true);
     avatar.setState('PROCESSING', 'Connecting to Daily Haulage AI Assistant...');
+    if (wasGuest && previousSessionId) {
+      await revokeGuestSessionById(previousSessionId);
+    }
     const data = await apiJson('/api/chat/welcome', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: chatHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ languagePreference: state.languagePreference })
     });
     persistSessionId(data.sessionId);
@@ -389,7 +410,7 @@ async function sendMessage(text) {
   try {
     const data = await apiJson('/api/chat/message', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: chatHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         sessionId: state.sessionId,
         message: trimmed,
@@ -417,6 +438,10 @@ function authHeaders(extra = {}) {
     headers.Authorization = `Bearer ${state.staffToken}`;
   }
   return headers;
+}
+
+function chatHeaders(extra = {}) {
+  return authHeaders(extra);
 }
 
 function updateAdminGateVisibility() {
@@ -835,20 +860,24 @@ document.addEventListener('keydown', (e) => {
 
 els.loginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  const previousGuestSessionId = !state.staffToken ? state.sessionId : null;
   try {
     const res = await apiJson('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         email: els.loginEmail.value,
         password: els.loginPassword.value
       })
     });
+    if (previousGuestSessionId) {
+      await revokeGuestSessionById(previousGuestSessionId);
+    }
     setStaffSession(res.token, res.user);
     els.loginPassword.value = '';
     els.loginNotice.textContent = `Signed in as ${res.user.email} (${res.user.role}).`;
     closeLoginModal();
-    await refreshDashboard();
+    await Promise.all([startNewConversation(), refreshDashboard()]);
   } catch (err) {
     els.loginNotice.textContent = `Sign-in failed: ${err.message}`;
   }
@@ -1248,7 +1277,7 @@ async function initAvatarInteractions() {
         }).catch(() => {});
       }
       setStaffSession(null, null);
-      await refreshDashboard();
+      await Promise.all([startNewConversation(), refreshDashboard()]);
     });
   }
   if (els.agentQueryForm) {
@@ -1281,7 +1310,7 @@ if (els.languageSelect) {
       try {
         const res = await apiJson('/api/chat/language', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: chatHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ sessionId: state.sessionId, languagePreference: nextPref })
         });
         updateLanguageUI(res.language, res.languagePreference);
