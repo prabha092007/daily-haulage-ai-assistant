@@ -1,12 +1,16 @@
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { LeadDatabase } = require('./src/db');
 const { ChatbotEngine } = require('./src/chatbot');
 const { NeuralTtsService } = require('./src/tts');
 const { AgentAssistant } = require('./src/agent');
-const { AuthSessionStore } = require('./src/auth');
+const { AuthSessionStore, hashToken } = require('./src/auth');
 const { computeAnalytics, exportAnalyticsCsv } = require('./src/analytics');
+
+const GUEST_CAPABILITY_COOKIE = 'dh_guest';
+const DEFAULT_GUEST_CAPABILITY_TTL_MS = 24 * 60 * 60 * 1000;
 
 function loadEnvFile(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -41,14 +45,66 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
 };
 
-function sendJson(res, statusCode, data) {
+function sendJson(res, statusCode, data, headers = {}) {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
+    'Cache-Control': 'no-store',
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body)
+    'Content-Length': Buffer.byteLength(body),
+    ...headers
   });
   res.end(body);
+}
+
+function getGuestCookie(req) {
+  const entry = String(req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${GUEST_CAPABILITY_COOKIE}=`));
+  if (!entry) return null;
+
+  const value = entry.slice(GUEST_CAPABILITY_COOKIE.length + 1);
+  const separator = value.indexOf('.');
+  if (separator <= 0) return null;
+  const sessionId = value.slice(0, separator);
+  const capability = value.slice(separator + 1);
+  if (!/^[a-f0-9]{64}$/i.test(capability)) return null;
+  return { sessionId, capability };
+}
+
+function isSecureRequest(req) {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return Boolean(req.socket && req.socket.encrypted) || forwardedProto === 'https';
+}
+
+function isSameOriginRequest(req) {
+  if (!req.headers.origin) return false;
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!hostHeader) return false;
+  try {
+    const origin = new URL(req.headers.origin);
+    const protocol = isSecureRequest(req) ? 'https:' : 'http:';
+    return origin.protocol === protocol &&
+      origin.host.toLowerCase() === hostHeader;
+  } catch {
+    return false;
+  }
+}
+
+function guestCookieHeader(req, value, maxAgeSeconds) {
+  const secure = isSecureRequest(req) ? '; Secure' : '';
+  return `${GUEST_CAPABILITY_COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/api/chat; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function clearGuestCookieHeader(req) {
+  return guestCookieHeader(req, '', 0);
 }
 
 function readJsonBody(req) {
@@ -82,11 +138,21 @@ function createServer(options = {}) {
   const agent = options.agent || new AgentAssistant(db);
   const auth = options.auth || new AuthSessionStore({ dataDir: db.dataDir });
   const publicDir = path.join(rootDir, 'public');
+  const configuredGuestTtl = options.guestCapabilityTtlMs ?? process.env.GUEST_CAPABILITY_TTL_MS;
+  const guestCapabilityTtlMs = configuredGuestTtl === undefined || configuredGuestTtl === ''
+    ? DEFAULT_GUEST_CAPABILITY_TTL_MS
+    : Number(configuredGuestTtl);
+  if (!Number.isSafeInteger(guestCapabilityTtlMs) || guestCapabilityTtlMs <= 0) {
+    throw new Error('GUEST_CAPABILITY_TTL_MS must be a positive safe integer.');
+  }
 
   const handler = async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
       const pathname = url.pathname;
+      if (pathname.startsWith('/api/chat/') && req.method === 'POST' && !isSameOriginRequest(req)) {
+        return sendJson(res, 403, { error: 'Request origin rejected.' });
+      }
 
       // API Routes
       if (pathname === '/api/health' && req.method === 'GET') {
@@ -156,16 +222,86 @@ function createServer(options = {}) {
         return sendJson(res, 200, result);
       }
 
+      const getChatSessionOwnerId = () => auth.getSessionIdentity(req.headers.authorization);
+      const authorizeChatSession = (session) => {
+        const ownerId = getChatSessionOwnerId();
+        if (session.ownerId) {
+          return ownerId && session.ownerId === ownerId;
+        }
+
+        if (ownerId) return false;
+        const guestCookie = getGuestCookie(req);
+        if (!guestCookie || guestCookie.sessionId !== session.id ||
+            !session.guestCapabilityHash || session.guestCapabilityRevokedAt) return false;
+        const createdAt = Date.parse(session.guestCapabilityCreatedAt);
+        const expiresAt = Date.parse(session.guestCapabilityExpiresAt);
+        if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) ||
+            createdAt > Date.now() || expiresAt <= Date.now() || expiresAt <= createdAt) return false;
+        const capabilityHash = Buffer.from(hashToken(guestCookie.capability), 'hex');
+        const expectedHash = Buffer.from(session.guestCapabilityHash, 'hex');
+        if (capabilityHash.length !== expectedHash.length ||
+            !crypto.timingSafeEqual(capabilityHash, expectedHash)) return false;
+        return true;
+      };
+
       if (pathname === '/api/chat/welcome' && req.method === 'POST') {
         const body = await readJsonBody(req);
-        const payload = chatbot.getWelcomePayload(body.sessionId, body.languagePreference);
-        return sendJson(res, 200, payload);
+        const ownerId = getChatSessionOwnerId();
+        const existing = body.sessionId ? chatbot.getSession(body.sessionId) : null;
+        if (body.sessionId && (!existing || !authorizeChatSession(existing))) {
+          return sendJson(res, 404, { error: 'Conversation unavailable.' });
+        }
+
+        const priorGuestCookie = getGuestCookie(req);
+        if (!existing && priorGuestCookie && !ownerId) {
+          const priorSession = chatbot.getSession(priorGuestCookie.sessionId);
+          if (priorSession && authorizeChatSession(priorSession)) {
+            chatbot.revokeGuestCapability(priorSession);
+          }
+        }
+
+        const guestCapability = !existing && !ownerId ? crypto.randomBytes(32).toString('hex') : null;
+        const createdAt = guestCapability ? new Date() : null;
+        const expiresAt = createdAt ? new Date(createdAt.getTime() + guestCapabilityTtlMs) : null;
+        const payload = chatbot.getWelcomePayload(
+          existing ? existing.id : undefined,
+          body.languagePreference,
+          ownerId,
+          guestCapability ? {
+            hash: hashToken(guestCapability),
+            createdAt: createdAt.toISOString(),
+            expiresAt: expiresAt.toISOString()
+          } : null
+        );
+        const responseHeaders = {};
+        if (guestCapability) {
+          responseHeaders['Set-Cookie'] = guestCookieHeader(
+            req,
+            `${payload.sessionId}.${guestCapability}`,
+            Math.ceil(guestCapabilityTtlMs / 1000)
+          );
+        } else if (!existing || existing.ownerId) {
+          responseHeaders['Set-Cookie'] = clearGuestCookieHeader(req);
+        }
+        return sendJson(res, 200, payload, responseHeaders);
+      }
+
+      const revokeMatch = pathname.match(/^\/api\/chat\/session\/([^/]+)\/revoke$/);
+      if (revokeMatch && req.method === 'POST') {
+        const sessionId = decodeURIComponent(revokeMatch[1]);
+        const session = chatbot.getSession(sessionId);
+        if (!session || !authorizeChatSession(session) || !chatbot.revokeGuestCapability(session)) {
+          return sendJson(res, 404, { error: 'Conversation unavailable.' });
+        }
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearGuestCookieHeader(req) });
       }
 
       if (pathname.startsWith('/api/chat/session/') && req.method === 'GET') {
         const sessionId = decodeURIComponent(pathname.slice('/api/chat/session/'.length));
         const session = chatbot.getSession(sessionId);
-        if (!session) return sendJson(res, 404, { error: 'Session not found' });
+        if (!session || !authorizeChatSession(session)) {
+          return sendJson(res, 404, { error: 'Conversation unavailable.' });
+        }
         return sendJson(res, 200, {
           sessionId: session.id,
           mode: session.mode,
@@ -179,14 +315,27 @@ function createServer(options = {}) {
 
       if (pathname === '/api/chat/language' && req.method === 'POST') {
         const body = await readJsonBody(req);
-        const result = chatbot.setSessionLanguage(body.sessionId, body.languagePreference);
+        const session = body.sessionId ? chatbot.getSession(body.sessionId) : null;
+        if (!session || !authorizeChatSession(session)) {
+          return sendJson(res, 404, { error: 'Conversation unavailable.' });
+        }
+        const result = chatbot.setSessionLanguage(
+          body.sessionId,
+          body.languagePreference,
+          getChatSessionOwnerId()
+        );
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/chat/message' && req.method === 'POST') {
         const body = await readJsonBody(req);
+        const session = body.sessionId ? chatbot.getSession(body.sessionId) : null;
+        if (!session || !authorizeChatSession(session)) {
+          return sendJson(res, 404, { error: 'Conversation unavailable.' });
+        }
         const result = await chatbot.handleMessage(body.sessionId, body.message, {
-          languagePreference: body.languagePreference
+          languagePreference: body.languagePreference,
+          ownerId: getChatSessionOwnerId()
         });
         return sendJson(res, 200, result);
       }
